@@ -437,7 +437,7 @@ class SourceChecksTests(unittest.TestCase):
 
     def test_the_version_file_names_this_build(self):
         with open(os.path.join(ROOT, ".zygote", "VERSION.txt"), encoding="utf-8") as handle:
-            self.assertEqual(handle.readline().strip(), "PARSER_CPP_0.0.6")
+            self.assertEqual(handle.readline().strip(), "PARSER_CPP_0.0.7")
 
     def test_the_flow_file_key_is_cpp(self):
         self.assertEqual(FlowFile.KEY, "C++.key")
@@ -1339,6 +1339,20 @@ class WindowTests(unittest.TestCase):
             numbers = footer.split()
             self.assertEqual((numbers[3], numbers[4]), ("500", "400"))
             self.assertIn("half of the main screen", said.getvalue())
+
+
+class ClangLineWordingTests(unittest.TestCase):
+    def test_the_clang_line_does_not_read_like_a_failure_on_a_perfect_parse(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "ascii.c")
+            shutil.copy(os.path.join(ROOT, "test_files", "ascii.c"), source)
+            said = io.StringIO()
+            with mock.patch.object(WindowPlace.Display, "size", return_value=None), redirect_stdout(said):
+                code = parse_CPP.main(["parse_CPP.py", source])
+            self.assertEqual(code, 0)
+            line = [l for l in said.getvalue().splitlines() if l.strip().startswith("clang ")][0]
+            self.assertIn("not an error", line)
+            self.assertNotIn("could not read", line)
 
 
 class NoCombineSpellingTests(unittest.TestCase):

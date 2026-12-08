@@ -12,6 +12,7 @@ import datetime
 import functools
 import html
 import re
+import shutil
 from pathlib import Path
 
 import shiboken6
@@ -24,7 +25,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 
 import crashlog
 from functional import core
-from functional import cleanup, languages, restructure, git_tools
+from functional import cleanup, languages, restructure, git_tools, renaming
 from functional.rebuild import Rebuild
 from functional.chat_places import ChatPlaces
 import terminal
@@ -45,7 +46,7 @@ from ui_ux.chatbot_settings import ChatbotSettingsDialog
 from ui_ux.developer_settings import DeveloperSettingsDialog
 from ui_ux.language_editor import LanguageEditor
 from ui_ux.dialogs import serious_question
-from ui_ux.dialogs import AboutDialog, ConfirmProjectDialog, DeployDialog, GitSettingsDialog, HeldFilesDialog, HistoryWindow, IconsDialog, LayoutDialog, SystemCopiesDialog, NewProjectDialog, MakeZipDialog, OpenProjectDialog, PreferencesDialog, ProjectSettingsDialog, RebuildDialog, RevertDialog, TestsDialog, ToolsDialog, CleanupDialog
+from ui_ux.dialogs import NameCardDialog, AboutDialog, ConfirmProjectDialog, DeployDialog, GitSettingsDialog, HeldFilesDialog, HistoryWindow, IconsDialog, LayoutDialog, SystemCopiesDialog, NewProjectDialog, MakeZipDialog, OpenProjectDialog, PreferencesDialog, ProjectSettingsDialog, RebuildDialog, RevertDialog, TestsDialog, ToolsDialog, CleanupDialog
 from ui_ux.lazy_model import LazyModel
 from ui_ux.models import FolderTint, ProjectModel, ProjectOnlyProxy
 from ui_ux.header_place import HeaderPlace
@@ -474,6 +475,8 @@ class MainWindow(QMainWindow):
         project = self.menuBar().addMenu('&Project')
         project.setToolTipsVisible(True)
         self.new_project_action = self.add_action(project, '&New…', self.new_project, tip='Creates a new, separate project. The open project stays as it is.')              # Z 2.19.19: first in the menu, above Settings
+        self.clone_action = self.add_action(project, '&Clone project…', self.clone_project, tip='Makes a copy of this project, with a name of its own, beside it, and opens it in its own window.')      # Z 2.19.126.60
+        self.rename_action = self.add_action(project, '&Rename project…', self.rename_project, tip='Changes the name of this project (and, when you tick it, the names of its files).')
         self.open_action = self.add_action(project, '&Open project…', self.choose_project, QKeySequence.Open)
         self.undo_action = self.add_action(project, '&Revert project…', self.revert_project, QKeySequence.Undo)
         project.removeAction(self.undo_action)
@@ -1835,6 +1838,21 @@ class MainWindow(QMainWindow):
         self.apply_settings(values)
         self.settings_dialog.say_saved('Saved.')
 
+    def move_to_renamed_folder(self, project, name):
+        """The open project's folder gets a new name (the ONE path: Project settings and Project > Rename project): the folder is released, renamed, and the window follows it. Returns the new folder."""
+        self.release_folder()
+        try:
+            new = core.rename_folder(project, name)
+        finally:
+            self.build_models()
+        self.say(f'Renamed the folder to {new}')
+        self.project = new                                    # the same project under its new folder name: what attach keeps of the project being left goes to the new place, never back into the old folder name
+        self.attach(new)
+        self.hold_instance(core.clean_path(new))              # the folder has a new name: so does the single-instance name
+        if getattr(self, 'settings_dialog', None) is not None:
+            self.settings_dialog.folder = new
+        return new
+
     def apply_settings(self, answer):
         """Change the open project's name (and optionally its folder name), its debug box and the runner, entry point and arguments of both modes."""
         project = self.need_project()
@@ -1843,18 +1861,7 @@ class MainWindow(QMainWindow):
         renamed = False
         if answer['rename'] and name != project.name:
             renamed = True
-            self.release_folder()
-            try:
-                new = core.rename_folder(project, name)
-            finally:
-                self.build_models()
-            self.say(f'Renamed the folder to {new}')
-            project = new
-            self.project = project                                # the same project under its new folder name: what attach keeps of the project being left goes to the new place, never back into the old folder name
-            self.attach(project)
-            self.hold_instance(core.clean_path(project))          # the folder has a new name: so does the single-instance name
-            if getattr(self, 'settings_dialog', None) is not None:
-                self.settings_dialog.folder = project
+            project = self.move_to_renamed_folder(project, name)
         core.set_project_name(project, name)
         for mode in core.RUN_MODES:
             run = answer['runs'][mode]
@@ -2684,6 +2691,81 @@ class MainWindow(QMainWindow):
                 return True
             self.say('External console: this system has no terminal Zygote knows; running in the Console tab instead.')
         return self.run_in_console(core.command_shell_words(line), tool['name'])
+
+    # ---- Project > Clone project, Project > Rename project (Z 2.19.126.60) -----------------------------------------------------------------
+    def ask_clone(self, project):
+        """The clone card: (name, change the file names too) or None. Tests replace this."""
+        dialog = NameCardDialog('Zygote — clone project', f'Clone {core.project_name(project)}? It is made beside it, with the name:', renaming.default_clone_name(project), self)
+        return dialog.values() if dialog.exec() == QDialog.Accepted else None
+
+    def ask_rename_card(self, project):
+        """The rename card: (name, change the file names too) or None. Tests replace this."""
+        dialog = NameCardDialog('Zygote — rename project', 'The project\'s new name:', core.project_name(project), self)
+        return dialog.values() if dialog.exec() == QDialog.Accepted else None
+
+    def ask_name_changes(self, plan):
+        """The list of what the name change would do, shown BEFORE anything is written: True = go on. Tests replace this."""
+        box = QMessageBox(self)
+        box.setWindowTitle('Zygote — names that will change')
+        box.setText(f'{len(plan.renames)} file or folder name(s) and {len(plan.edits)} file(s) with references will change. Nothing else inside any file changes.')
+        box.setDetailedText('\n'.join(plan.lines()))
+        go = box.addButton('Change them', QMessageBox.AcceptRole)
+        box.addButton('Cancel', QMessageBox.RejectRole)
+        box.exec()
+        return box.clickedButton() is go
+
+    def clone_project(self):
+        """Project > Clone project: a copy beside the parent with its own name (and, when ticked, its file names), opened in its own window. Returns the folder, or None."""
+        project = self.need_project()
+        answer = self.ask_clone(project)
+        if answer is None:
+            self.say('Cancelled: no clone made')
+            return None
+        name, files = answer
+        folder = renaming.clone_project(project, name)
+        if files:
+            plan = renaming.make_plan(folder, core.project_name(project), name)
+            if not plan.is_empty():
+                if not self.ask_name_changes(plan):
+                    shutil.rmtree(folder, ignore_errors=True)
+                    self.say('Cancelled: no clone made')
+                    return None
+                renaming.apply_plan(folder, plan)
+        self.say(f'Cloned {core.project_name(project)} as {name}: {folder}')
+        self.open_in_own_window(folder)
+        return folder
+
+    def rename_project(self):
+        """Project > Rename project: the same name-change path as the clone, on the open project: the name, its version's prefix, its folder and (when ticked) the names of its files."""
+        project = self.need_project()
+        old = core.project_name(project)
+        answer = self.ask_rename_card(project)
+        if answer is None:
+            self.say('Cancelled: the project is not renamed')
+            return False
+        name, files = answer
+        plan = renaming.make_plan(project, old, name) if files else renaming.NamePlan()
+        if not plan.is_empty() and not self.ask_name_changes(plan):
+            self.say('Cancelled: the project is not renamed')
+            return False
+        if plan.renames:
+            self.release_folder()                                  # nothing holds a file that is renamed
+        try:
+            renaming.apply_plan(project, plan)
+        finally:
+            self.build_models()
+        core.set_project_name(project, name)
+        renaming.rename_version(project, name)
+        if name != project.name:
+            problem = core.folder_rename_problem(project, name)
+            if problem:
+                self.say(f'The folder keeps its name: {problem[1]}')
+            else:
+                project = self.move_to_renamed_folder(project, name)
+        self.refresh()
+        self.say(f'The project is now called {name}.')
+        self.stamp_shortcut()
+        return True
 
     def ask_new_project(self):
         """The Project > New dialog: (parent folder, name, license record) or None. Tests replace this."""

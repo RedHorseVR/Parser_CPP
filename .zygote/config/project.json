@@ -36,8 +36,8 @@
     "exclude": [
       "test_files"
     ],
-    "built_version": "PARSER_CPP_0.0.6",
+    "built_version": "PARSER_CPP_0.0.5",
     "target": "folder",
-    "run_setup": true
+    "run_setup": false
   }
 }

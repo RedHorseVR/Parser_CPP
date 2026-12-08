@@ -1,3 +1,4 @@
+- PARSER_CPP_0.0.7: the `clang` info line no longer reads like a failure on a good parse (it says the lines cannot be typed without the headers, not an error, the round trip checks the result); carries core Z_2.19.126.59.
 - PARSER_CPP_0.0.6: the window of a flow file is half the main screen, near the top left corner, moved a random number of 10 pixel steps (standard size with no screen), so parsed files do not pile up; --nocombine is a second spelling of --no-combine; the run settings pin is closed.
 - PARSER_CPP_0.0.5: the install window is offered whenever a display exists (console question only when there is none); unusable arguments are printed as received with the working folder.
 - PARSER_CPP_0.0.4: fix - clang-format program found from the package folder (older package has no get_executable); a failing style says clang-format 15 is needed.

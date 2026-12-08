@@ -477,9 +477,7 @@ def generate_VFC(input_string):  # beginfunc
     prev_code = ""
     for string in strings:  # beginfor
         if not string.strip():  # beginif
-            # VFC += f"set(){VFCSEPERATOR}\n"
-            VFC += f"set(){VFCSEPERATOR}\n"
-            continue  # pass
+            continue
             # endif
         code, comment = split_string(string)
         code = code.strip()
@@ -719,7 +717,7 @@ def generate_VFC(input_string):  # beginfunc
 
         if re.match(CLASS_TYPE, code):  # // if re.match( r'\s*class\b' ,  code ):////
             VFC += f"branch(){VFCSEPERATOR}\n"  # VFC += f"branch(){VFCSEPERATOR}<---class\n"
-            VFC += f"path(){VFCSEPERATOR}\n"
+            VFC += f"path(){VFCSEPERATOR} --- \n"
             # VFC += f"path(){VFCSEPERATOR} --- \n"
             # endif
         if type == "branch":  # beginif
@@ -735,9 +733,6 @@ def generate_VFC(input_string):  # beginfunc
             # endif
         # endfor
 
-    VFC += f"set(){VFCSEPERATOR}\n"
-    VFC += f"set(){VFCSEPERATOR}\n"
-    VFC += f"set(){VFCSEPERATOR}\n"
     return VFC
     # endfunc
 
@@ -828,4 +823,5 @@ def main():  # beginfunc
 if __name__ == "__main__":  # beginif
     main()
     # endif
+#   Export  Date: 12:09:11 PM - 23:Apr:2025.
 #   Export  Date: 12:09:11 PM - 23:Apr:2025.

@@ -203,7 +203,7 @@ def run(path, combine=Combine.DEFAULT):
         print("  names      %d names that no header gave (types such as HWND, macros such as CALLBACK, functions, values) were declared for clang; nothing of this is written" % tree.declared)
     if tree.errors:
         first = tree.errors[0]
-        print("  clang      %d lines it could not read; first: line %d: %s" % (len(tree.errors), first.line, first.message))
+        print("  clang      %d lines clang cannot type without the headers (not an error: the round trip below checks the result); first: line %d: %s" % (len(tree.errors), first.line, first.message))
     if walker.flat:
         print("  flat       %d lines no statement of the tree placed, written as generic rows: first at line %d" % (len(walker.flat), walker.flat[0]))
     if walker.boxed:

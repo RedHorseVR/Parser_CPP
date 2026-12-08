@@ -2763,3 +2763,39 @@ class HistoryWindow(QDialog):
         lines.append('  ' * depth + item.text(0))
         for index in range(item.childCount()):
             self.add_lines(lines, item.child(index), depth + 1)
+
+
+class NameCardDialog(QDialog):
+    """Z 2.19.126.60: the card of Project > Clone project and Project > Rename project: the new name (a default is shown, edit it) and the tick box that also changes the names of the files and
+    folders (and the imports, includes and launcher lines that point at them). The box starts UNTICKED: a plain copy / a plain name change is the safe one."""
+
+    def __init__(self, title, lead, name, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setMinimumWidth(520)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(lead))
+        self.name_edit = QLineEdit(name)
+        self.name_edit.selectAll()
+        layout.addWidget(self.name_edit)
+        self.files_box = QCheckBox('Try to change the names of the files too (the parent\'s name in file and folder names, and the imports and includes that point at them)')
+        self.files_box.setChecked(False)
+        layout.addWidget(self.files_box)
+        self.error = QLabel('')
+        self.error.setObjectName('error')
+        layout.addWidget(self.error)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.check_and_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def values(self):
+        return self.name_edit.text().strip(), self.files_box.isChecked()
+
+    def check_and_accept(self):
+        try:
+            core.check_item_name(self.values()[0])
+        except core.ZygoteError as error:
+            self.error.setText(str(error))
+            return
+        self.accept()

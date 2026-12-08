@@ -4,6 +4,7 @@
 
 ## State
 - PARSER_CPP_0.0.1: the Zygote tree (`.zygote`) was added to the folder on 2026-12-07. Nothing that was already there was changed.
+- PARSER_CPP_0.0.7 (2026-12-07): wording only, the `clang` info line no longer reads like a failure on a good parse. Release notes: `RELEASE_NOTES_PARSER_CPP_0.0.7.md`.
 - PARSER_CPP_0.0.6 (2026-12-07): the window of a flow file is half the main screen with a random shift in 10 pixel steps (standard size with no screen); `--nocombine` is a second spelling of `--no-combine`; the run settings pin is closed. Release notes: `RELEASE_NOTES_PARSER_CPP_0.0.6.md`.
 - PARSER_CPP_0.0.5 (2026-12-07): install window whenever a display exists; unusable arguments are printed as received. Open: why Zygote Run gives exit code 2 (the console run of `test_files\ascii.c` is PERFECT).
 - PARSER_CPP_0.0.4 (2026-12-07): fix, the clang-format program is found from the package folder (the first Windows run: `module clang_format has no attribute get_executable`). Release notes: `RELEASE_NOTES_PARSER_CPP_0.0.4.md`.
