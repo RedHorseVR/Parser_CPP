@@ -1,0 +1,78 @@
+{
+  "note": "The chatbots the first-run page of the Chatbot tab offers (Zygote does not connect to any of them itself: it opens the address in its own web page). 'first' is the one chosen at the start. Z 2.19.108: only the four that take a ZIP and open a chat finder with Ctrl+K are offered; 'others' are sites Zygote still knows (Z 2.19.122: Copilot, Le Chat and DeepSeek are ONE WAY: zip false, so you can ask them for things and bring them home with Get HANDOFF, never give them anything) (their chat addresses follow threads) but does not offer, for a chatbot added by hand. 'zip' says whether the site takes a ZIP file (Copilot does not; Le Chat and DeepSeek do but are not offered), 'find_chat' whether Ctrl+K finds a chat there. A site not listed is unknown: its ZIP permission is the person's call (off until they allow it). 'threads' lists the address paths that are one conversation on that site (so the saved chat address follows the page); 'history_limit' is how many conversations a site's history keeps. The address is the page where a signed-out person sees the sign-in. Check each address and its free plan yourself: they change.",
+  "first": "Claude",
+  "chatbots": [
+    {
+      "name": "Claude",
+      "url": "https://claude.ai/login",
+      "free": "free plan",
+      "threads": [],
+      "zip": true,
+      "find_chat": true
+    },
+    {
+      "name": "ChatGPT",
+      "url": "https://chatgpt.com/",
+      "free": "free plan",
+      "threads": [
+        "/c/",
+        "/g/"
+      ],
+      "zip": true,
+      "find_chat": true
+    },
+    {
+      "name": "Gemini",
+      "url": "https://gemini.google.com/app",
+      "free": "free plan",
+      "threads": [
+        "/app/"
+      ],
+      "zip": true,
+      "find_chat": true
+    },
+    {
+      "name": "Grok",
+      "url": "https://grok.com/",
+      "free": "free plan",
+      "threads": [
+        "/c/"
+      ],
+      "zip": true,
+      "find_chat": true
+    }
+  ],
+  "history_limit": 30,
+  "others": [
+    {
+      "name": "Copilot",
+      "url": "https://copilot.microsoft.com/",
+      "free": "free",
+      "threads": [
+        "/chats/"
+      ],
+      "zip": false,
+      "find_chat": false
+    },
+    {
+      "name": "Le Chat (Mistral)",
+      "url": "https://chat.mistral.ai/chat",
+      "free": "free plan",
+      "threads": [
+        "/chat/"
+      ],
+      "zip": false,
+      "find_chat": false
+    },
+    {
+      "name": "DeepSeek",
+      "url": "https://chat.deepseek.com/",
+      "free": "free",
+      "threads": [
+        "/a/chat/s/"
+      ],
+      "zip": false,
+      "find_chat": false
+    }
+  ]
+}

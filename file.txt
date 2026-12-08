@@ -1,0 +1,26 @@
+parse_CPP  test_files\ascii.c
+PROGRESS 0%
+PROGRESS 20%
+PROGRESS 25%
+PROGRESS 30%
+PROGRESS 35%
+PROGRESS 40%
+PROGRESS 45%
+PROGRESS 50%
+PROGRESS 55%
+PROGRESS 60%
+PROGRESS 65%
+PROGRESS 70%
+PROGRESS 75%
+PROGRESS 80%
+PROGRESS 85%
+PROGRESS 90%
+PROGRESS 100%
+  names      6 names that no header gave (types such as HWND, macros such as CALLBACK, functions, values) were declared for clang; nothing of this is written
+  clang      18 lines it could not read; first: line 18: member reference base type 'int' is not a structure or union
+  combine    8 rows of set process in 3 inline boxes
+  replaced   ascii.c.vfc
+  parse      67 rows  ->  test_files\ascii.c.vfc
+  window     left 90, top 120, 1536 x 864 pixels (half of the main screen)
+  check      PERFECT: the flow file exports back to the same code (the same after clang-format, blank lines and indentation not compared)
+PARSED: 67 rows written to test_files\ascii.c.vfc, the round trip is PERFECT

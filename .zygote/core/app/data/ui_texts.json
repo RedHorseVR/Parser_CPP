@@ -1,0 +1,22 @@
+{
+  "note": "Words shown in the main window. Change them here: no build is needed. 'run_test_label' is under the program icon (top right); 'run_test_tip' is its tooltip; 'project_location' is the caption of the Location line; 'location_tick' and its tip belong to the tick beside it; 'location_grey' is the color of the place.",
+  "run_test_label": "Run test",
+  "run_test_tip": "This runs the product as if it was executed independently of Zygote. You can also drag a file onto this icon: it is given to the product as its input.",
+  "project_location": "LOCATION",
+  "location_tick": "Absolute",
+  "location_tick_tip": "Ticked: the whole path on this computer. Not ticked: where you are in the workbench (root is the project's top folder).",
+  "location_grey": "#8a8a8a",
+  "chat_link_label": "Chat link:",
+  "core_label": "Core {version}",
+  "core_copy_label": "Runs {running}, copy {copy}: restart updates",
+  "core_copy_tip": "This window runs the installed Zygote ({running}). This project's core copy ({copy}) is only a record that travels in ZIPs: the next restart updates it. Nothing to press.",
+  "core_updated_splash": "Core updated in {project}: {old} to {new}\nClick to continue",
+  "update_to_label": "Update to {version}",
+  "update_to_tip": "This project's Zygote core is behind the installed Zygote. You do not have to update it now, but do it soon, to have the latest Zygote. The same as Project > Update project's core. Nothing is sent to your chatbot.",
+  "stale_title": "Zygote must restart",
+  "stale_text": "Zygote's files on disk are {disk}, but this window is still running {running}. They no longer fit together, so this window cannot go on safely.\n\nRestart opens Zygote again on this project with the new files. Close just closes this window.",
+  "stale_restart": "Restart",
+  "stale_close": "Close",
+  "no_runner_text": "No runner is set. Please set a runner in Project settings.",
+  "no_runner_button": "Project settings…"
+}

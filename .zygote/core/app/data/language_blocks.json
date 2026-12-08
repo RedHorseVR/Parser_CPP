@@ -1,0 +1,8 @@
+{
+  "baseline": ["RUNNERS", "CHECKERS", "BUILD", "RUN", "DEBUG", "TOOLS"],
+  "systems": [
+    {"suffix": "WIN11", "label": "Win 11", "system": "Windows"},
+    {"suffix": "MACOS", "label": "Mac OS", "system": "Darwin"},
+    {"suffix": "LINUX", "label": "Linux", "system": "Linux"}
+  ]
+}

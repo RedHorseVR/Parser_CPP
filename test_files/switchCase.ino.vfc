@@ -1,0 +1,59 @@
+;@beginvar
+generic(/*);//
+generic(Switch statement);//
+generic(Demonstrates the use of a switch statement. The switch statement allows you);//
+generic(to choose from among a set of discrete values of a variable. It's like a);//
+generic(series of if statements.);//
+generic(To see this sketch in action, put the board and sensor in a well-lit room,);//
+generic(open the Serial Monitor, and move your hand gradually down over the sensor.);//
+generic(The circuit:);//
+generic(- photoresistor from analog in 0 to +5V);//
+generic(- 10K resistor from analog in 0 to ground);//
+generic(created 1 Jul 2009);//
+generic(modified 9 Apr 2012);//
+generic(by Tom Igoe);//
+generic(This example code is in the public domain.);//
+generic(https:);//
+generic(*/);//
+;@endvar
+;@begininline
+generic(const int sensorMin = 0;);// set
+generic(const int sensorMax = 600;);// set
+;@endinline
+input(void setup() {);//
+output(Serial.begin(9600););//
+end(});//
+input(void loop() {);//
+;@begininline
+generic(int sensorReading = analogRead(A0););// set
+generic(int range = map(sensorReading, sensorMin, sensorMax, 0, 3););// set
+;@endinline
+branch(switch (range) {);//
+path(case 0:);//
+output(Serial.println("dark"););//
+set(break;);//
+path(case 1:);//
+output(Serial.println("dim"););//
+set(break;);//
+path(case 2:);//
+output(Serial.println("medium"););//
+set(break;);//
+path(case 3:);//
+output(Serial.println("bright"););//
+set(break;);//
+bend(});//
+event(delay(1););//
+end(});//
+set();//   Export  Date: 11:35:57 PM - 23:Apr:2025;
+
+;INSECTA EMBEDDED SESSION INFORMATION
+; 255 16777215 65280 16777088 16711680 32896 8421504 0 255 255 16777215 4227327 2097168
+;    _switchCase.ino   #   .
+; notepad.exe
+;INSECTA EMBEDDED ALTSESSION INFORMATION
+; 1210 83 799 852 1 110   378   72    C++.key  0
+;INSECTA EMBEDDED VIEW INFORMATION
+; comments 1
+; codetab Code tree
+; codeorder Code tree|Flow code|Objects
+; export _switchCase.ino

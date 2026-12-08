@@ -1,0 +1,43 @@
+{
+  "theme": "dark",
+  "outer_color": "#326f20",
+  "name": "Parser_Cpp",
+  "license": {
+    "developer": "Luis R. Lopez",
+    "developer_copyright": true,
+    "organization": "RedHorseVR",
+    "organization_copyright": true,
+    "year": "2026",
+    "type": "",
+    "file": "LICENSE"
+  },
+  "run": {
+    "debug": {
+      "runner": "",
+      "entry": "app/parse_CPP.py",
+      "args": ""
+    },
+    "runtime": {
+      "runner": "python",
+      "entry": "app/parse_CPP.py",
+      "args": "test_files/ascii.c"
+    }
+  },
+  "language": "PYTHON",
+  "deploy": {
+    "requirements": "",
+    "window": true,
+    "args": "",
+    "include": [
+      "app",
+      ".zygote/VERSION.txt",
+      "app_tree/dependencies.json"
+    ],
+    "exclude": [
+      "test_files"
+    ],
+    "built_version": "PARSER_CPP_0.0.6",
+    "target": "folder",
+    "run_setup": true
+  }
+}

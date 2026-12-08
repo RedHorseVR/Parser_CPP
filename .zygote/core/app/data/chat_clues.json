@@ -1,0 +1,137 @@
+{
+  "note": "The clues Zygote uses to find a control on a chat page (the download button, the stop button). Words are matched whole, case does not matter. A control's score is the sum of the weights of the clues it matches (at most 1). 'exact' is added when the control's whole label is the clue. 'near_box' is added when the control sits on the row of the message box. 'min' is the lowest score that counts as a match. 'press_at' is the score at or above which Zygote presses a control itself (Auto send, and the stop control of Build ZIP); below it the control is only highlighted. 'guard_word': a control whose own label holds this word and that sits in the box of the card's own name and version is pressed without a score. Change the words and numbers here: no build is needed. 'card_boxes': per chatbot site (the host name), the boxes a ZIP card lives in: on that site only text inside such a box counts as a card (an inline mention of a ZIP name never does). A site that is not listed keeps the plain finder.",
+  "press_at": 0.9,
+  "press_at_with_guard": 0.5,
+  "guard_word": "download",
+  "kinds": {
+    "stop": {
+      "min": 0.5,
+      "exact": 0.3,
+      "near_box": 0.2,
+      "clues": [
+        {
+          "text": "stop",
+          "weight": 0.6
+        },
+        {
+          "text": "end",
+          "weight": 0.4
+        },
+        {
+          "text": "cancel",
+          "weight": 0.3
+        },
+        {
+          "text": "voice",
+          "weight": 0.2
+        },
+        {
+          "text": "conversation",
+          "weight": 0.1
+        },
+        {
+          "text": "session",
+          "weight": 0.1
+        },
+        {
+          "text": "call",
+          "weight": 0.1
+        },
+        {
+          "text": "response",
+          "weight": 0.1
+        }
+      ]
+    },
+    "send": {
+      "min": 0.5,
+      "exact": 0.3,
+      "near_box": 0.2,
+      "clues": [
+        {
+          "text": "send",
+          "weight": 0.6
+        },
+        {
+          "text": "submit",
+          "weight": 0.6
+        },
+        {
+          "text": "message",
+          "weight": 0.1
+        }
+      ]
+    },
+    "download": {
+      "min": 0.5,
+      "exact": 0.3,
+      "near_box": 0.0,
+      "clues": [
+        {
+          "text": "download",
+          "weight": 0.6
+        },
+        {
+          "text": "zip",
+          "weight": 0.3
+        },
+        {
+          "text": ".zip",
+          "weight": 0.3
+        },
+        {
+          "text": "save",
+          "weight": 0.2
+        }
+      ]
+    },
+    "sidebar": {
+      "min": 0.5,
+      "exact": 0.3,
+      "near_box": 0.0,
+      "clues": [
+        {
+          "text": "sidebar",
+          "weight": 0.6
+        },
+        {
+          "text": "side bar",
+          "weight": 0.6
+        },
+        {
+          "text": "navigation",
+          "weight": 0.3
+        },
+        {
+          "text": "menu",
+          "weight": 0.2
+        },
+        {
+          "text": "history",
+          "weight": 0.2
+        },
+        {
+          "text": "chats",
+          "weight": 0.2
+        }
+      ]
+    }
+  },
+  "outline": {
+    "sent": "#2ecc40",
+    "back": "#ffd400",
+    "overlay": "transparent"
+  },
+  "card_boxes": {
+    "claude.ai": [
+      "[data-testid=\"file-card-block\"]",
+      "[data-testid=\"file-thumbnail\"]"
+    ]
+  },
+  "page_rows": {
+    "claude.ai": {
+      "selector": "[aria-label^=\"Message \"]",
+      "label": "Message (\\d+) of (\\d+)"
+    }
+  }
+}

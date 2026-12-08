@@ -1,0 +1,20 @@
+# The one shape of a C or C++ source for Parser_Cpp: clang-format writes the text in this shape before the tree is read, and again on the export of the flow file for the check (CppFormat.py gives this file to clang-format by name).
+# Every statement is on one line (the column limit is out of reach), every if/else/for/while has braces, the brace stays on the line of its header, and else/catch stand on the closing brace's line. A row of the flow file is therefore one line of this text.
+Language: Cpp
+BasedOnStyle: LLVM
+ColumnLimit: 10000
+IndentWidth: 4
+UseTab: Never
+BreakBeforeBraces: Attach
+InsertBraces: true
+IndentCaseLabels: true
+SortIncludes: Never
+ReflowComments: false
+MaxEmptyLinesToKeep: 1
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortLambdasOnASingleLine: None
+AllowShortEnumsOnASingleLine: false

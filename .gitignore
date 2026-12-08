@@ -1,2 +1,29 @@
-BackupVFC
+# Secrets, logs and the user's own work stay on this computer. Only each folder's README.md is tracked.
+/.zygote/credentials/*
+!/.zygote/credentials/README.md
+/.zygote/logs/*
+!/.zygote/logs/README.md
+/.zygote/env/*
+!/.zygote/env/README.md
+/.zygote/user/*
+!/.zygote/user/README.md
+!/.zygote/user/projects/
+!/.zygote/user/trash/
+/.zygote/user/projects/*
+!/.zygote/user/projects/README.md
+/.zygote/user/trash/*
+!/.zygote/user/trash/README.md
 
+# Build ZIPs and the Deploy program are delivered, not committed.
+/zip/
+/deploy/
+*.zip
+
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+
+# A shortcut holds this computer's paths: Zygote makes it, it is never committed or shipped.
+*.lnk

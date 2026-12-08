@@ -1,0 +1,17 @@
+[RUNNERS]
+	python
+	python -i
+	ipython
+	ipython -i
+	py
+	pyw
+
+[CHECKERS]
+
+[BUILD]
+
+[RUN]
+
+[DEBUG]
+
+[TOOLS]

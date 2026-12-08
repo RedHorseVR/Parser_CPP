@@ -1,0 +1,20 @@
+{
+  "conflicts_to_contributions": 0.3333,
+  "open_width": 780,
+  "open_height": 900,
+  "tints": [
+    [
+      70,
+      130,
+      220,
+      60
+    ],
+    [
+      230,
+      150,
+      40,
+      60
+    ]
+  ],
+  "expanded": false
+}

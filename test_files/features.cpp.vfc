@@ -1,0 +1,104 @@
+set();//  features.cpp - one small file with each shape the parser knows
+event(#include <iostream>);//
+event(#include <vector>);//
+event(#define LIMIT 10);//
+input(namespace demo {);//
+input(class Counter {);//
+set(public:);//
+input(Counter(int start) : value(start) {);//
+end(});//
+input(~Counter() {);//
+end(});//
+input(int next() {);//
+;@begininline
+generic(value++;);// set
+generic(return value;);// set
+;@endinline
+end(});//
+;@begininline
+generic(private:);// set
+generic(int value;);// set
+;@endinline
+end(};);//
+input(struct Point {);//
+;@begininline
+generic(int x;);// set
+generic(int y;);// set
+;@endinline
+end(};);//
+;@beginvar
+generic(enum Color {);//
+generic(	Red,);//
+generic(	Green,);//
+generic(	Blue);//
+generic(};);//
+;@endvar
+end(});//  namespace demo
+input(int classify(int n) {);//
+branch(if (n < 0) {);//
+path();//
+set(return -1;);//
+path(} else if (n == 0) {);//
+set(return 0;);//
+path(} else {);//
+set(return 1;);//
+bend(});//
+end(});//
+input(int main(int argc, char **argv) {);//
+;@begininline
+generic(demo::Counter counter(3););// set
+generic(std::vector<int> list = {1, 2, 3};);// set
+generic(int total = 0;);// set
+;@endinline
+loop(for (int i = 0; i < LIMIT; i++) {);//
+set(total += i;);//
+lend(});//
+generic(for (int item : list) {);//
+set(total += item;);//
+generic(});//
+loop(while (total > 100) {);//
+set(total -= 10;);//
+lend(});//
+loop(do {);//
+set(total++;);//
+lend(} while (total < 5););//
+branch(switch (classify(total)) {);//
+path(case -1:);//
+output(std::cout << "negative" << std::endl;);//
+set(break;);//
+path(case 0: {);//
+output(std::cout << "zero" << std::endl;);//
+set(break;);//
+generic(});//
+path(default:);//
+output(std::cout << "positive" << std::endl;);//
+bend(});//
+branch(try {);//
+path();//
+set(counter.next(););//
+path(} catch (const std::exception &e) {);//
+output(std::cout << e.what() << std::endl;);//
+bend(});//
+branch(#ifdef DEBUG);//
+path();//
+output(std::cout << "debug" << std::endl;);//
+path(#else);//
+output(std::cout << "release" << std::endl;);//
+bend(#endif);//
+;@begininline
+generic(int sum = classify(1) + classify(2) + classify(3););// set  a statement over several lines
+generic(return sum;);// set
+;@endinline
+end(});//
+
+;INSECTA EMBEDDED SESSION INFORMATION
+; 255 16777215 65280 16777088 16711680 32896 8421504 0 255 255 16777215 4227327 2097168
+;    _features.cpp   #   .
+; notepad.exe
+;INSECTA EMBEDDED ALTSESSION INFORMATION
+; 1210 83 799 852 1 110   378   72    C++.key  0
+;INSECTA EMBEDDED VIEW INFORMATION
+; comments 1
+; codetab Code tree
+; codeorder Code tree|Flow code|Objects
+; export _features.cpp

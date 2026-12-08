@@ -1,0 +1,9 @@
+{
+  "files": [".zygote/VERSION.txt", ".zygote/BUILD.txt", "START_HERE.md", "app_tree/bat/COMMIT.txt"],
+  "notes_folder": "app_tree/notes",
+  "notes_prefix": "RELEASE_NOTES_Z_",
+  "commit_file": "app_tree/bat/COMMIT.txt",
+  "start_file": "START_HERE.md",
+  "version_file": ".zygote/VERSION.txt",
+  "build_file": ".zygote/BUILD.txt"
+}

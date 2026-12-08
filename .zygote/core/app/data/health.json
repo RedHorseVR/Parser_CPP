@@ -1,0 +1,75 @@
+{
+  "env_folder": "app_tree/env",
+  "skip_folders": [
+    "__pycache__",
+    ".git",
+    ".pytest_cache",
+    "node_modules",
+    "site-packages",
+    ".venv",
+    "venv",
+    "zip",
+    "downloads",
+    "deploy"
+  ],
+  "python_words": [
+    "python",
+    "pythonw",
+    "python3",
+    "py"
+  ],
+  "system_python_words": [
+    "python",
+    "python3",
+    "py"
+  ],
+  "import_packages": {
+    "cv2": "opencv-python",
+    "PIL": "Pillow",
+    "yaml": "PyYAML",
+    "sklearn": "scikit-learn",
+    "bs4": "beautifulsoup4",
+    "dateutil": "python-dateutil",
+    "serial": "pyserial",
+    "win32api": "pywin32",
+    "win32com": "pywin32",
+    "win32gui": "pywin32",
+    "pythoncom": "pywin32",
+    "Crypto": "pycryptodome",
+    "docx": "python-docx",
+    "dotenv": "python-dotenv",
+    "PySide6": "PySide6",
+    "attr": "attrs"
+  },
+  "pip_seconds": 900,
+  "words": {
+    "title": "Zygote — environment check",
+    "lead": "This project needs pieces that its Python does not have. Nothing is installed until you press Install.",
+    "python": "Python it would run with: {python}",
+    "ok": "already there ({have})",
+    "missing": "missing",
+    "old": "installed {have}, the project asks for {pin}: it will be replaced",
+    "install": "Install",
+    "not_now": "Not now",
+    "working": "Working: pip is running, please wait.",
+    "done": "Done. {line}",
+    "nothing": "Nothing is ticked to install.",
+    "skipped": "Windows only: left alone on this system",
+    "why": "from {why}",
+    "go_on": "Go on anyway",
+    "not_collected": "Could not be collected: {name}\n{lines}",
+    "unread": "pip finished, but the check still does not find {names} in the Python the program runs with ({python}).\\npip names: {pip}\\nthe check reads: {read}",
+    "pulled_lead": "Needed by a project pulled into this one (the run goes on): {names}"
+  },
+  "windows_only": [
+    "pywin32",
+    "pywin32-ctypes",
+    "pypiwin32",
+    "pywinauto",
+    "wmi",
+    "pyreadline3",
+    "win10toast",
+    "winshell",
+    "comtypes"
+  ]
+}

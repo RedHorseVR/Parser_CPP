@@ -1,0 +1,14 @@
+{
+  "action": "build_zip",
+  "chatbot": "Claude",
+  "site": "claude.ai",
+  "written": "2026-12-07T19:50:27",
+  "steps": [
+    "pressed the stop control",
+    "found the message box",
+    "focused it",
+    "typed the build words",
+    "pressed Enter"
+  ],
+  "buttons": []
+}

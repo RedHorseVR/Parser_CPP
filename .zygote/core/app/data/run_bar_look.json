@@ -1,0 +1,5 @@
+{
+  "note": "The run bar of a review (Z 2.19.126.8). gap: pixels between the launch parameters box and Send log. remember: how many earlier launch parameters are kept per chatbot (this computer only).",
+  "gap": 14,
+  "remember": 3
+}

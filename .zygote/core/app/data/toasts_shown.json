@@ -1,0 +1,10 @@
+{
+  "note": "Z 2.19.118: toasts are off. A toast whose words start with one of these is shown; every toast is still a Zygote Log line (and spoken when the mic is in). Add back one at a time, named by the person.",
+  "shown": [
+    "Nothing to download",
+    "Please wait, loading core",
+    "Please click Download",
+    "Sending another copy",
+    "The chat says"
+  ]
+}

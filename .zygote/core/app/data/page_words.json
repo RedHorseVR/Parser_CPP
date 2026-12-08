@@ -1,0 +1,33 @@
+{
+  "note": "Words the page parser (functional/page_parser.py) looks for in a chat page's controls. Lower case, whole words. Change them here: no build is needed. 'sign_in' = a control with one of these words means the page is signed out. The parser reads only control labels, never the chat's text. 'chat_box' and 'new_chat_box' (Z 2.19.101) = what the beginning of the chat box's own placeholder says: a box that replies means a chat is open, a box that asks or greets means a new empty chat. Hand-written, to grow from the pages that Save page keeps. Z 2.19.121: 'chat_controls' = a control that only exists once a conversation has messages; 'new_chat_controls' = a control that only exists on an empty new chat. Both come from the captures of ChatGPT, Claude, Grok and Gemini (Send page to Main). A sign-in word on a link counts too (Grok).",
+  "sign_in": [
+    "sign in",
+    "sign up",
+    "log in",
+    "sign up for free",
+    "continue with google"
+  ],
+  "chat_box": [
+    "reply",
+    "ask a follow",
+    "ask follow"
+  ],
+  "new_chat_box": [
+    "ask ",
+    "what's on your mind",
+    "how can i help"
+  ],
+  "chat_controls": [
+    "copy",
+    "retry",
+    "message actions",
+    "good response",
+    "bad response",
+    "read aloud"
+  ],
+  "new_chat_controls": [
+    "use incognito",
+    "switch to private chat",
+    "turn on temporary chat"
+  ]
+}

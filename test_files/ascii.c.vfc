@@ -1,0 +1,87 @@
+;@beginvar
+generic(/*);//
+generic(ASCII table);//
+generic(Prints out byte values in all possible formats:);//
+generic(- as raw binary values);//
+generic(- as ASCII-encoded decimal, hex, octal, and binary values);//
+generic(For more on ASCII, see http:);//
+generic(The circuit: No external hardware needed.);//
+generic(created 2006);//
+generic(by Nicholas Zambetti <http:);//
+generic(modified 9 Apr 2012);//
+generic(by Tom Igoe);//
+generic(This example code is in the public domain.);//
+generic(https:);//
+generic(*/);//
+;@endvar
+;@begininline
+generic(const int sensorMin = 0;);// set
+generic(const int sensorMax = 600;);// set
+;@endinline
+input(void setup() {);//
+output(Serial.begin(9600););//
+loop(while (!Serial) {);//
+set(;);//
+lend(});//
+output(Serial.println("ASCII Table ~ Character Map"););//
+end(});//
+;@begininline
+generic();// set  first visible ASCIIcharacter '!' is number 33:
+generic(int thisByte = 33;);// set
+generic();// set  for example, '!' is the same as 33, so you could also use this:
+generic();// set  int thisByte = '!';
+;@endinline
+input(void loop() {);//
+set();//  will show up as '!'
+output(Serial.write(thisByte););//
+output(Serial.print(", dec: "););//
+output(Serial.print(thisByte););//
+output(Serial.print(", hex: "););//
+output(Serial.print(thisByte, HEX););//
+output(Serial.print(", oct: "););//
+output(Serial.print(thisByte, OCT););//
+output(Serial.print(", bin: "););//
+output(Serial.println(thisByte, BIN););//
+set();//  if printed last visible character '~' or 126, stop:
+branch(if (thisByte == 126));//
+generic();//
+generic({ // you could also use if (thisByte == '~') {);//
+path();//
+event(delay(4000););//
+loop(while (true) {);//
+;@begininline
+generic(int sensorReading = analogRead(A0););// set
+generic(int range = map(sensorReading, sensorMin, sensorMax, 0, 3););// set
+;@endinline
+branch(switch (range) {);//
+path(case 0:);//
+output(Serial.println("dark"););//
+set(break;);//
+path(case 1:);//
+output(Serial.println("dim"););//
+set(break;);//
+path(case 2:);//
+output(Serial.println("medium"););//
+set(break;);//
+path(case 3:);//
+output(Serial.println("bright"););//
+set(break;);//
+bend(});//
+set(continue;);//
+lend(});//
+bend(});//
+set(thisByte++;);//
+end(});//
+set();//   Export  Date: 06:53:33 PM - 24:Apr:2025;
+
+;INSECTA EMBEDDED SESSION INFORMATION
+; 255 16777215 65280 16777088 16711680 32896 8421504 0 255 255 16777215 4227327 2097168
+;    _ascii.c   #   .
+; notepad.exe
+;INSECTA EMBEDDED ALTSESSION INFORMATION
+; 90 120 1536 864 1 110   378   72    C++.key  0
+;INSECTA EMBEDDED VIEW INFORMATION
+; comments 1
+; codetab Code tree
+; codeorder Code tree|Flow code|Objects
+; export _ascii.c

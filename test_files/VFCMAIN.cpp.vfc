@@ -1,0 +1,603 @@
+generic(/* includes */);//
+event(#include <windows.h>);//
+event(#include "insecta.h");//
+event(#include "globals.h");//
+event(#include "about.h");//
+event(#include "res_extra.h");//
+event(#include "utils.h");//
+event(#include "InsectaStartup.h");//
+event(#include "winproc_externs.h");//
+generic(/* globals */);//
+;@begininline
+generic(int TimeExpired(char *, char *, char *););// set
+generic(int ClearRegFlag = FALSE;);// set
+generic(int InsectaRunMode = FALSE;);// set
+generic(class InsectaStartup Startup;);// set
+generic(char GotoMsg[1024];);// set
+generic(int GotoZoom = 0;);// set
+;@endinline
+set(extern char vfc99_directory[];);//
+generic(/* externals */);//
+;@begininline
+generic(void ParseAndExecuteTool(char *cmd););// set
+generic(extern char InsectaFilename[];);// set
+generic(extern HWND hICodeDlg;);// set
+generic(extern HWND hObjPropDlg;);// set
+generic(extern HWND MainWindow;);// set
+;@endinline
+set(extern int check_for_export(char *VFCfile, char *EXPfile););//
+generic(/* defines */);//
+event(#define TRACKING 0);//
+event(#define MESSG                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  \);//
+generic({                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          \);//
+generic(MessageBox(MainWindow, "Debug", "Break", 0);                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           \);//
+generic(});//
+event(#define TRACK);//
+event(#define TRACK);//
+generic(/* prototypes */);//
+set(int SwapMacro(char *line, char *macro, char *swap););//
+input(int GetKeyFileCommand(char *key, char *cmd_buffer) {);//
+event(#define MAXLINE_SIZE 2048);//
+event(#define KEYFILE_TARGET cmd_buffer);//
+;@begininline
+generic(char keyfile[1024];);// set
+generic(wsprintf(keyfile, "%s\\%s", Project.Env->LibraryDir, key););// set
+generic(FILE *fp = fopen(keyfile, "r"););// set
+generic(char string[MAXLINE_SIZE];);// set
+;@endinline
+branch(if (fp) {);//
+path();//
+loop(while (fgets(string, MAXLINE_SIZE, fp)) {);//
+branch(if (strstr(string, KEYFILE_TARGET)) {);//
+path();//
+;@begininline
+generic(fgets(string, MAXLINE_SIZE, fp););// set
+generic(strcpy(cmd_buffer, string););// set
+generic(fclose(fp););// set
+;@endinline
+branch(if (*string) {);//
+path();//
+set(return 1;);//
+path(} else {);//
+set(return 0;);//
+bend(});//
+path(} else {);//
+bend(});//
+lend(});//
+set(fclose(fp););//
+path(} else {);//
+set(MessageBox(0, keyfile, "The key file did not open", MB_OK););//
+bend(});//
+set(return 0;);//
+end(});//
+input(int GetKeyWordFilter(char *file, char *key_buffer) {);//
+;@begininline
+generic(FILE *fp = fopen(file, "r"););// set
+generic(char string[MAXLINE_SIZE];);// set
+generic(*key_buffer = '\0';);// set
+;@endinline
+branch(if (fp) {);//
+path();//
+loop(while (fgets(string, MAXLINE_SIZE, fp)) {);//
+branch(if (strstr(string, ";INSECTA EMBEDDED SESSION INFORMATIO")) {);//
+path();//
+;@begininline
+generic(fgets(string, MAXLINE_SIZE, fp););// set
+generic(fgets(string, MAXLINE_SIZE, fp););// set
+generic(char *tok = strtok(string, " ;\t"););// set
+generic(strcpy(ExportFileName, tok););// set
+generic(wsprintf(Project.ExportName, ExportFileName););// set
+;@endinline
+loop(while (fgets(string, MAXLINE_SIZE, fp)) {);//
+branch(if (strstr(string, ";INSECTA EMBEDDED ALTSESSION INFORMATIO")) {);//
+path();//
+;@begininline
+generic(fgets(string, MAXLINE_SIZE, fp););// set
+generic(fclose(fp););// set
+generic(char *s = strstr(string, ".key"););// set
+;@endinline
+branch(if (s) {);//
+path();//
+set(*s = NULL;);//
+loop(while (s > string && *s != ' ' && *s != '\t') {);//
+set(s--;);//
+lend(});//
+;@begininline
+generic(wsprintf(key_buffer, "%s.key", ++s););// set
+generic(return 1;);// set
+;@endinline
+path(} else {);//
+set(return 0;);//
+bend(});//
+bend(});//
+lend(});//  end while
+;@begininline
+generic(fclose(fp););// set
+generic(return 0;);// set
+;@endinline
+path(} else {);//
+bend(});//
+lend(});//
+set(fclose(fp););//
+path(} else {);//
+set(MessageBox(0, file, "The VFC file did not open", MB_OK););//
+bend(});//
+set(return 0;);//
+end(});//
+input(void LoadExecuteKeyTool(char *file, char *tool) {);//
+;@begininline
+generic(char key_buffer[1024];);// set
+generic(GetKeyWordFilter(file, key_buffer););// set
+generic(GetKeyFileCommand(key_buffer, tool););// set
+;@endinline
+branch(if (*tool) {);//
+path();//
+set(char *s = strrchr(tool, '|'););//
+branch(if (s) {);//
+path();//
+set(*s = NULL;);//
+bend(});//
+;@begininline
+generic(int flag = 0;);// set
+generic(flag += SwapMacro(tool, "<ExportFileName", ExportFileName););// set
+generic(flag += SwapMacro(tool, "<InsectaFileName", InsectaFilename););// set
+generic(flag += SwapMacro(tool, "<CurrentObject", InsectaFilename););// set
+generic(flag += SwapMacro(tool, "<CurrentDir", Project.Env->CurrentDir););// set
+generic(char *tok = strstr(tool, ">."););// set
+;@endinline
+branch(if (tok && flag) {);//
+path();//
+;@begininline
+generic(char str[1024];);// set
+generic(s = tok;);// set
+;@endinline
+loop(while (s > tool && *s != '<' && *s != '.') {);//
+set(s--;);//
+lend(});//
+branch(if (*s == '.') {);//
+path();//
+;@begininline
+generic(*(tok + 1) = NULL;);// set
+generic(strncpy(str, s, 99););// set
+generic(*(tok + 1) = '.';);// set
+;@endinline
+branch(if (*(tok + 2) == ' ' || *(tok + 2) == '\t') {);//
+path();//
+set(strcat(str, "."););//
+bend(});//
+set(SwapMacro(tool, str, ""););//
+path(} else {);//
+set(SwapMacro(tool, ">.", ""););//
+bend(});//
+path(} else if (flag) {);//
+set(SwapMacro(tool, ">", ""););//
+bend(});//
+set(WinExec(tool, SW_NORMAL););//
+path(} else {);//
+set(MessageBox(0, key_buffer, "No tool", MB_OK););//
+bend(});//
+end(});//
+input(inline int iswhite(char c) {);//
+set(return (c == ' ' || c == '\t'););//
+end(});//
+input(void SetLongFileName(char *name) {);//
+;@begininline
+generic(WIN32_FIND_DATA fd;);// set
+generic(*fd.cFileName = NULL;);// set
+generic(FindFirstFile(name, &fd););// set
+;@endinline
+branch(if (*(fd.cFileName)) {);//
+path();//
+set(strcpy(name, fd.cFileName););//
+bend(});//
+end(});//
+;@begininline
+generic(int GotoLine;);// set
+generic(char ProgramName[1024] = "VFC2000.exe";);// set
+;@endinline
+input(int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {);//
+;@begininline
+generic(FILE *fptr;);// set
+generic(char *cmdline, *flags = NULL;);// set
+generic(hInst = hInstance;);// set
+generic(char *file_spec = vfc99_directory;);// set
+generic(*vfc99_directory = NULL;);// set
+generic(SearchPath(NULL, (LPCSTR)ProgramName, NULL, 355, vfc99_directory, &file_spec););// set
+;@endinline
+branch(if (file_spec && *file_spec) {);//
+path();//
+set(*--file_spec = NULL;);//
+bend(});//
+branch(if (lpCmdLine && *lpCmdLine) {);//
+path();//
+;@begininline
+generic(char *reg = NULL;);// set
+generic(char *ptr = lpCmdLine;);// set
+generic(char cmd[MAX_PATH];);// set
+generic(strcpy(cmd, lpCmdLine););// set
+;@endinline
+loop(while (SwapMacro(cmd, "\"", "")) {);//
+lend(});//
+set(char *filen = strrchr(cmd, '\\'););//
+branch(if (filen) {);//
+path();//
+;@begininline
+generic(*filen = '\0';);// set
+generic(strcpy(Project.Env->CurrentDir, cmd););// set
+generic(SetCurrentDirectory(cmd););// set
+generic(filen++;);// set
+;@endinline
+path(} else {);//
+set(filen = cmd;);//
+bend(});//
+;@begininline
+generic(strcpy(InsectaFilename, filen););// set
+generic(char *load_options = strrchr(InsectaFilename, '-'););// set
+;@endinline
+branch(if (load_options) {);//
+path();//
+set(*load_options = NULL;);//
+path(} else {);//
+bend(});//
+set(char *d1 = strrchr(filen, '.'););//
+branch(if (d1) {);//
+path();//
+set(ptr = ++d1;);//
+path(} else {);//
+set(ptr = filen;);//
+bend(});//
+set(flags = strrchr(ptr, '-'););//
+branch(if (flags && flags > ptr) {);//
+path();//
+set(reg = strtok(++flags, " "););//
+path(} else {);//
+set(flags = 0;);//
+bend(});//
+;@begininline
+generic(strtok(ptr, "-"););// set
+generic(cmdline = lpCmdLine;);// set
+;@endinline
+branch(if (flags && cmdline && *cmdline != '-' && strlen(cmdline)) {);//
+path();//
+set(char path[1024], *dir = strrchr(cmdline, '\\'););//
+branch(if (dir) {);//
+path();//
+;@begininline
+generic(*dir = NULL;);// set
+generic(wsprintf(path, "%s\\", cmdline););// set
+generic(SetCurrentDirectory(path););// set
+generic(GetCurrentDirectory(255, Project.Env->CurrentDir););// set
+generic(cmdline = ++dir;);// set
+;@endinline
+bend(});//
+set(char *tok = cmdline + strlen(cmdline) - 1;);//
+loop(while (tok > cmdline && iswhite(*tok)) {);//
+;@begininline
+generic(*tok = NULL;);// set
+generic(tok--;);// set
+;@endinline
+lend(});//
+;@begininline
+generic();// set   nsectaFileName is the main target file name
+generic(char flowfile_name[1512];);// set
+generic(char export_name[1512];);// set
+generic(wsprintf(export_name, "%s", InsectaFilename););// set
+generic(char *insfile = strstr(export_name, EXTENSION););// set
+;@endinline
+branch(if (insfile) {);//
+path();//
+set(*insfile = '\0';);//
+bend(});//
+;@begininline
+generic(wsprintf(flowfile_name, "%s\\%s", Project.Env->CurrentDir, InsectaFilename););// set
+generic(fptr = fopen(flowfile_name, "r"););// set
+;@endinline
+branch(if (fptr && (strstr(InsectaFilename, EXTENSION) || strstr(InsectaFilename, LEGACY_EXTENSION))) {);//
+path();//
+set(fclose(fptr););//
+path(} else {);//
+;@begininline
+generic(wsprintf(flowfile_name, "%s\\%s%s", Project.Env->CurrentDir, InsectaFilename, EXTENSION););// set
+generic(fptr = fopen(flowfile_name, "r"););// set
+;@endinline
+branch(if (fptr) {);//
+path();//
+path(} else {);//
+;@begininline
+generic(wsprintf(flowfile_name, "%s\\%s%s", Project.Env->CurrentDir, InsectaFilename, LEGACY_EXTENSION););// set
+generic(fptr = fopen(flowfile_name, "r"););// set
+;@endinline
+bend(});//
+branch(if (fptr && check_for_export(flowfile_name, export_name)) {);//
+path();//
+;@begininline
+generic(fclose(fptr););// set
+generic(wsprintf(InsectaFilename, "%s", flowfile_name););// set
+;@endinline
+path(} else {);//
+branch(if (fptr) {);//
+path();//
+set(fclose(fptr););//
+path(} else {);//
+bend(});//
+set(char *insfile = strrchr(InsectaFilename, '.'););//
+branch(if (insfile) {);//
+path();//
+;@begininline
+generic(*insfile = '\0';);// set
+generic(wsprintf(flowfile_name, "%s\\%s%s", Project.Env->CurrentDir, InsectaFilename, EXTENSION););// set
+generic(fptr = fopen(flowfile_name, "r"););// set
+;@endinline
+branch(if (fptr) {);//
+path();//
+path(} else {);//
+;@begininline
+generic(wsprintf(flowfile_name, "%s\\%s%s", Project.Env->CurrentDir, InsectaFilename, LEGACY_EXTENSION););// set
+generic(fptr = fopen(flowfile_name, "r"););// set
+;@endinline
+bend(});//
+branch(if (fptr && check_for_export(flowfile_name, export_name)) {);//
+path();//
+;@begininline
+generic(fclose(fptr););// set
+generic(wsprintf(InsectaFilename, "%s", flowfile_name););// set
+;@endinline
+path(} else {);//
+branch(if (fptr) {);//
+path();//
+set(fclose(fptr););//
+path(} else {);//
+bend(});//
+;@begininline
+generic(MessageBox(NULL, "Visual Flow Code file for specified code not found.", export_name, MB_OK););// set
+generic(return 0;);// set
+;@endinline
+bend(});//
+path(} else {);//
+bend(});//
+bend(});//
+set();//  END OF NEW AUTO OPEN FLOWFILE FIX
+bend(});//
+;@begininline
+generic(SetLongFileName(InsectaFilename););// set
+generic(HWND H;);// set
+;@endinline
+branch(if ((H = FindWindow(APPNAME, InsectaFilename)) && !strstr(InsectaFilename, "Run")) {);//
+path();//
+set(char *go = NULL;);//
+branch(if (cmdline && (go = strstr(cmdline, "Reload"))) {);//
+path();//
+set(SendMessage(H, WM_COMMAND, ID_FILE_RELOAD, 0););//
+bend(});//
+branch(if (reg && strstr(reg, "Goto")) {);//
+path();//
+;@begininline
+generic(InsectaRunMode = 0;);// set
+generic(flags = 0;);// set
+;@endinline
+branch(if (cmdline && (go = strstr(reg, "Goto"))) {);//
+path();//
+;@begininline
+generic(go += (strlen("Goto") + 1););// set
+generic(sscanf(go, "%d %d", &GotoLine, &GotoZoom););// set
+generic(*GotoMsg = NULL;);// set
+generic(strncat(GotoMsg, &go[4], 298););// set
+generic(nCmdShow = SW_SHOW;);// set
+;@endinline
+bend(});//
+bend(});//
+branch(if (go) {);//
+path();//
+branch(if (GotoLine) {);//
+path();//
+set(SendMessage(H, WM_COMMAND, GOTO_LINE, GotoLine););//
+path(} else {);//
+bend(});//
+branch(if (GotoZoom < 0) {);//
+path();//
+set(SendMessage(H, WM_COMMAND, ID_FONT_SMALLER, 0););//
+path(} else if (GotoZoom > 0) {);//
+set(SendMessage(H, WM_COMMAND, ID_FONT_LARGER, 0););//
+path(} else {);//
+bend(});//
+path(} else {);//
+;@begininline
+generic(SetWindowPos(H, HWND_TOPMOST, 0, 0, 100, 100, SWP_NOMOVE | SWP_NOSIZE););// set
+generic(SetActiveWindow(H););// set
+generic(ShowWindow(H, SW_RESTORE););// set
+generic(Sleep(50););// set
+generic(SetWindowPos(H, HWND_NOTOPMOST, 0, 0, 100, 100, SWP_NOMOVE | SWP_NOSIZE););// set
+;@endinline
+bend(});//
+set(return 0;);//
+path(} else {);//
+bend(});//
+path(} else {);//
+set(HWND H;);//
+branch(if ((H = FindWindow(APPNAME, InsectaFilename))) {);//
+path();//
+;@begininline
+generic(SetWindowPos(H, HWND_TOPMOST, 0, 0, 100, 100, SWP_NOMOVE | SWP_NOSIZE););// set
+generic(SetActiveWindow(H););// set
+generic(ShowWindow(H, SW_RESTORE););// set
+generic(Sleep(50););// set
+generic(SetWindowPos(H, HWND_NOTOPMOST, 0, 0, 100, 100, SWP_NOMOVE | SWP_NOSIZE););// set
+generic(return 0;);// set
+;@endinline
+path(} else {);//
+bend(});//
+bend(});//
+set(InsectaRunMode = Startup.GetStartupCommand(InsectaFilename););//
+branch(if (reg) {);//
+path();//
+set(char *go = NULL;);//
+branch(if (strstr(reg, "WorkSpaceFolder")) {);//
+path();//
+;@begininline
+generic(char temp_buff[556];);// set
+generic(char buff[256];);// set
+generic(GetCurrentDirectory(255, buff););// set
+generic(wsprintf(temp_buff, "Explorer.exe  %s", Project.Env->CurrentDir););// set
+generic(WinExec(temp_buff, SW_NORMAL););// set
+generic(return 0;);// set
+;@endinline
+bend(});//
+set(char cmd_buff[1600];);//
+branch(if (strstr(reg, "RunButton")) {);//
+path();//
+;@begininline
+generic(InsectaRunMode = RUN_BUTTON_COMMAND;);// set
+generic(wsprintf(cmd_buff, "RUN_BUTTON"););// set
+generic(LoadExecuteKeyTool(InsectaFilename, cmd_buff););// set
+generic(return 0;);// set
+;@endinline
+path(} else if (strstr(reg, "CompileButton")) {);//
+;@begininline
+generic(InsectaRunMode = COMPILE_BUTTON_COMMAND;);// set
+generic(wsprintf(cmd_buff, "COMPILE_BUTTON"););// set
+generic(LoadExecuteKeyTool(InsectaFilename, cmd_buff););// set
+generic(return 0;);// set
+;@endinline
+path(} else if (strstr(reg, "BuildButton")) {);//
+;@begininline
+generic(InsectaRunMode = BUILD_BUTTON_COMMAND;);// set
+generic(wsprintf(cmd_buff, "BUILD_BUTTON"););// set
+generic(LoadExecuteKeyTool(InsectaFilename, cmd_buff););// set
+generic(return 0;);// set
+;@endinline
+path(} else if (strstr(reg, "HelpButton")) {);//
+;@begininline
+generic(InsectaRunMode = HELP_BUTTON_COMMAND;);// set
+generic(wsprintf(cmd_buff, "HELP_BUTTON"););// set
+generic(LoadExecuteKeyTool(InsectaFilename, cmd_buff););// set
+generic(return 0;);// set
+;@endinline
+bend(});//
+branch(if (strstr(reg, "Goto")) {);//
+path();//
+;@begininline
+generic(InsectaRunMode = 0;);// set
+generic(flags = 0;);// set
+;@endinline
+branch(if (cmdline && (go = strstr(reg, "Goto"))) {);//
+path();//
+;@begininline
+generic(go += (strlen("Goto") + 1););// set
+generic(sscanf(go, "%d %d", &GotoLine, &GotoZoom););// set
+generic(strcpy(GotoMsg, go););// set
+generic(strncat(GotoMsg, go, 298););// set
+generic(nCmdShow = SW_SHOW;);// set
+;@endinline
+branch(if (strcmp(reg, "OpenGoto") == 0) {);//
+path();//
+bend(});//
+bend(});//
+bend(});//
+branch(if (strstr(reg, "NewRegistration")) {);//
+path();//
+;@begininline
+generic(nCmdShow = SW_MAXIMIZE;);// set
+generic(strcpy(InsectaFilename, UNTITLED););// set
+generic(ClearRegFlag = TRUE;);// set
+;@endinline
+bend(});//
+branch(if (strstr(reg, "Demo")) {);//
+path();//
+;@begininline
+generic(nCmdShow = SW_SHOW;);// set
+generic(MAX_DEMO_OBJECTS = NUM_OBJECTS_LIMIT;);// set
+;@endinline
+bend(});//
+branch(if (strstr(reg, "Run")) {);//
+path();//
+;@begininline
+generic(InsectaRunMode = RUN_COMMAND;);// set
+generic(flags = 0;);// set
+;@endinline
+bend(});//
+branch(if (strstr(reg, "Applet")) {);//
+path();//
+set(InsectaRunMode = APPLET_COMMAND;);//
+path(} else {);//
+;@begininline
+generic(InsectaRunMode = 0;);// set
+generic(flags = 0;);// set
+;@endinline
+bend(});//
+branch(if (strstr(reg, "Document")) {);//
+path();//
+;@begininline
+generic(InsectaRunMode = DOCUMENT_COMMAND;);// set
+generic(flags = 0;);// set
+;@endinline
+bend(});//
+branch(if (strstr(reg, "Print")) {);//
+path();//
+;@begininline
+generic(InsectaRunMode = PRINT_COMMAND;);// set
+generic(flags = 0;);// set
+;@endinline
+bend(});//
+branch(if (strstr(reg, "Open")) {);//
+path();//
+;@begininline
+generic(InsectaRunMode = 0;);// set
+generic(flags = 0;);// set
+;@endinline
+bend(});//
+branch(if (strstr(reg, "Clone")) {);//
+path();//
+;@begininline
+generic(InsectaRunMode = CLONE_COMMAND;);// set
+generic(SetLongFileName(UNTITLED););// set
+generic(flags = 0;);// set
+generic();// set DEBUG
+;@endinline
+bend(});//
+bend(});//
+path(} else {);//
+set(nCmdShow = SW_SHOW;);//
+bend(});//
+branch(if (!hPrevInstance) {);//
+path();//
+branch(if (!InitApplication(hInstance)) {);//
+path();//
+set(return FALSE;);//
+bend(});//
+bend(});//
+set(RECT r = {CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT};);//
+branch(if (!InitInstance(hInstance, nCmdShow, &r)) {);//
+path();//
+set(return FALSE;);//
+bend(});//
+branch(if (nCmdShow == SW_MAXIMIZE || flags) {);//
+path();//
+set(CreateDialog(0, "STARTUPBANNER", MainWindow, (DLGPROC)_StartBanner););//
+bend(});//
+branch(if (GotoLine) {);//
+path();//
+set(PostMessage(MainWindow, WM_COMMAND, GOTO_LINE, GotoLine););//
+path(} else {);//
+bend(});//
+set(MSG msg;);//
+loop(while (GetMessage(&msg, NULL, 0, 0)) {);//
+;@begininline
+generic(TranslateMessage(&msg););// set
+generic(DispatchMessage(&msg););// set
+;@endinline
+lend(});//
+set(return msg.wParam;);//
+end(});//
+set();//   Export  Date: 12:09:45 PM - 05:Dec:2020;
+
+;INSECTA EMBEDDED SESSION INFORMATION
+; 255 16777215 65280 16777088 16711680 32896 8421504 0 255 255 16777215 4227327 2097168
+;    _VFCMAIN.cpp   #   .
+; notepad.exe
+;INSECTA EMBEDDED ALTSESSION INFORMATION
+; 1210 83 799 852 1 110   378   72    C++.key  0
+;INSECTA EMBEDDED VIEW INFORMATION
+; comments 1
+; codetab Code tree
+; codeorder Code tree|Flow code|Objects
+; export _VFCMAIN.cpp

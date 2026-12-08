@@ -1,0 +1,79 @@
+{
+  "project": "Parser_Cpp",
+  "about": "What a deployed Parser_Cpp needs. Zygote's Deploy reads this file: every entry with kind required is copied and cannot be unticked; every entry with kind optional is offered, unticked. Paths are from the project folder (the one that holds app). type: folder, file, or runtime (not copied: checked on the computer). imports (optional): the module names the program imports from outside its own app folder and outside the Python standard library.",
+  "dependencies": [
+    {
+      "name": "Parser program",
+      "type": "folder",
+      "path": "app",
+      "kind": "required",
+      "why": "parse_CPP.py and the modules it imports (FlowFile, CppScan, CppTree, CppToFlow, FlowToCpp, CppFormat, RoundTrip, Needs, Install, Console, OpenFile, Combine, InstallPanel, Stamp, Progress) and cpp.clang-format"
+    },
+    {
+      "name": "Version",
+      "type": "file",
+      "path": ".zygote/VERSION.txt",
+      "kind": "required",
+      "why": "the release number"
+    },
+    {
+      "name": "Needs list",
+      "type": "file",
+      "path": "app_tree/dependencies.json",
+      "kind": "required",
+      "why": "this file: the parser reads it to know what is missing (Needs.py), and asks to install it (Install.py; InstallPanel.py is the window when there is no console)"
+    },
+    {
+      "name": "libclang",
+      "type": "runtime",
+      "path": "pip package libclang",
+      "kind": "required",
+      "why": "reads the C or C++ text as a tree, in the parser's own process; without it the parser says so and stops",
+      "imports": [
+        "clang"
+      ]
+    },
+    {
+      "name": "clang-format",
+      "type": "runtime",
+      "path": "pip package clang-format",
+      "kind": "required",
+      "why": "writes the source in one shape before it is read, and again on the export for the check; one process for each text; without it the parser says so and stops",
+      "imports": [
+        "clang_format"
+      ]
+    },
+    {
+      "name": "Sample files",
+      "type": "folder",
+      "path": "test_files",
+      "kind": "optional",
+      "why": "C and C++ files to try the parser on"
+    },
+    {
+      "name": "Tests",
+      "type": "folder",
+      "path": "app_tree/tests",
+      "kind": "optional",
+      "why": "the test suite (RUN_TESTS)"
+    },
+    {
+      "name": "Notes",
+      "type": "folder",
+      "path": "app_tree/notes",
+      "kind": "optional",
+      "why": "release notes and the exporter sync note"
+    },
+    {
+      "name": "Project guides",
+      "type": "file",
+      "path": "START_HERE.md",
+      "kind": "optional",
+      "why": "the hand-over file for a developer"
+    }
+  ],
+  "never_copied": [
+    ".zygote/user",
+    "any file.cpp.roundtrip.txt left by a run that was not perfect"
+  ]
+}

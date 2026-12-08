@@ -1,0 +1,13 @@
+{
+  "action": "pause",
+  "chatbot": "Claude",
+  "site": "claude.ai",
+  "written": "2026-12-07T15:40:58",
+  "steps": [
+    "found the message box",
+    "focused it",
+    "typed \"pause\"",
+    "pressed Enter"
+  ],
+  "buttons": []
+}

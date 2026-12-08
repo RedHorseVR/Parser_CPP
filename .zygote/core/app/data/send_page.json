@@ -1,0 +1,17 @@
+{
+  "last_lines": 1000,
+  "line_chars": 300,
+  "attribute_chars": 200,
+  "skip_tags": ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "NAV", "ASIDE", "SVG", "LINK", "META", "IFRAME"],
+  "keep_attributes": ["class", "role", "aria-label", "title", "data-testid", "type", "download"],
+  "keep_word": "download",
+  "secret_patterns": [
+    "eyJ[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]*",
+    "[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}",
+    "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+    "\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b",
+    "\\b(?:[0-9a-fA-F]{0,4}:){3,7}[0-9a-fA-F]{0,4}\\b",
+    "[A-Za-z0-9_\\-]{40,}"
+  ],
+  "secret_word": "[removed]"
+}

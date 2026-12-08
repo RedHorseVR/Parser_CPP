@@ -1,0 +1,141 @@
+{
+  "note": "Spoken commands of the mic button (Z 2.19.64, listener Z 2.19.86). A command is heard only after a wake phrase (wake_words): 'hey zygote run'. Each command lists the words that start it (any of them, as whole words inside what was said; the longest match wins). confirm: false = it just happens; true = a pop-up with a Confirm button asks first, and saying one of the confirm words answers it (no wake phrase needed for the answer); 'unless_auto_install' = no question when Auto install is ticked. The listener's recognizer only knows these sentences (nothing in the code names a word). While a question is open, a stop word drops the question (it does not stop the run). Z 2.19.90: 'dialog_words' are the words of dialog buttons: while a dialog is open, 'Hey Zygote' and the words of one of its buttons press that button (the same function for every dialog); the recognizer only knows the words listed here, so a button with other words is not heard. Deploy has no question: it opens the Deploy panel.",
+  "commands": {
+    "run": {
+      "words": [
+        "run",
+        "run the project",
+        "run project",
+        "run it",
+        "start the run",
+        "start the project"
+      ],
+      "confirm": false,
+      "says": "Okay, running.",
+      "busy": "Already running."
+    },
+    "stop": {
+      "words": [
+        "stop",
+        "stop run",
+        "stop the run",
+        "stop the project",
+        "cancel",
+        "cancel run",
+        "cancel the run",
+        "abort",
+        "abort run",
+        "abort the run",
+        "kill the run",
+        "end the run",
+        "halt"
+      ],
+      "confirm": false,
+      "says": "Okay, stopping.",
+      "busy": "Nothing to stop."
+    },
+    "build zip": {
+      "words": [
+        "build zip",
+        "build the zip",
+        "build mode",
+        "text mode"
+      ],
+      "confirm": false,
+      "says": "Okay, building the ZIP.",
+      "busy": "Build ZIP is not available now."
+    },
+    "get zip": {
+      "words": [
+        "get zip",
+        "get the zip",
+        "get zygote",
+        "get the zygote"
+      ],
+      "confirm": false,
+      "says": "Okay, getting the ZIP.",
+      "busy": "Get ZIP is not available now."
+    },
+    "send zip": {
+      "words": [
+        "send zip",
+        "send the zip",
+        "send zygote",
+        "send the zygote"
+      ],
+      "confirm": false,
+      "says": "Okay, sending the ZIP.",
+      "busy": "Send ZIP is not available now."
+    },
+    "update core": {
+      "words": [
+        "update core",
+        "update the core",
+        "core update"
+      ],
+      "confirm": true,
+      "says": "Okay, updating the core.",
+      "busy": "Update core is not available now."
+    },
+    "commit": {
+      "words": [
+        "commit",
+        "commit project",
+        "commit it"
+      ],
+      "confirm": false,
+      "says": "Okay, committing.",
+      "busy": "Commit is not available now."
+    },
+    "deploy": {
+      "words": [
+        "deploy",
+        "deploy project",
+        "deploy it"
+      ],
+      "confirm": false,
+      "says": "Okay, deploying.",
+      "busy": "Deploy is not available now."
+    },
+    "stop listening": {
+      "words": [
+        "stop listening",
+        "stop the listening",
+        "mic off"
+      ],
+      "confirm": false,
+      "says": "Okay, the microphone is off.",
+      "busy": "The microphone is already off."
+    }
+  },
+  "confirm_words": [
+    "yes",
+    "confirmation",
+    "i confirm",
+    "confirmed",
+    "confirm"
+  ],
+  "wake_words": [
+    "hey zygote"
+  ],
+  "dialog_words": [
+    "ok",
+    "yes",
+    "no",
+    "cancel",
+    "close",
+    "save",
+    "discard",
+    "apply",
+    "open",
+    "delete",
+    "install",
+    "retry",
+    "try again",
+    "continue",
+    "revert",
+    "update",
+    "ignore",
+    "abort"
+  ]
+}
