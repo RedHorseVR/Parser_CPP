@@ -7,6 +7,8 @@ Rows can only be written and read here, so the parser and its check agree on wha
 
 import collections
 
+import Language
+
 Row = collections.namedtuple(
     "Row", "kind text comment"
 )  #   comment is None when the code line has none
@@ -35,8 +37,12 @@ DELIM = (
     ");" + "//"
 )  #   written in two parts: a row cannot hold this text, and the parser reads its own source
 FOOTER_HEAD = ";INSECTA"
-KEY = "C++.key"  #   the VFlow language key written in the footer: one key for C, C++ and Arduino text (which key suits a file is for VFlow's language picker, not for the parser)
+KEY = Language.get("key")  #   the VFlow language key written in the footer; it comes from language.json (which key suits a file is for VFlow's language picker, not for the parser)
 LEGACY_WINDOW = (1210, 83, 799, 852)  #   left, top, width, height that every file carried before 0.0.6; still what is written when no window is given
+CLOSERS = {"end": "input", "bend": "branch", "lend": "loop"}
+OPENERS = ("input", "loop", "branch")
+COMPOUND = OPENERS + tuple(CLOSERS) + ("path",)  #   rows that open, close or divide what is inside them
+LINEAR = tuple(kind for kind in KINDS if kind not in COMPOUND and kind != "generic")  #   the rows that run straight through: nothing inside them (derived, never typed)
 LINE_END = "\r\n"  #   the legacy tool wrote rows this way; VFlow reads both
 
 
@@ -89,7 +95,7 @@ def read_rows(path, notes=False):
 
 
 def footer_lines(export_name, key=None, window=None):
-    """The session lines at the bottom: colours, the window (left, top, width, height), the language key (C++.key), and the name VFlow's Export gives the code file (the Export name box)."""
+    """The session lines at the bottom: colours, the window (left, top, width, height), the language key (from language.json), and the name VFlow's Export gives the code file (the Export name box)."""
     left, top, width, height = window or LEGACY_WINDOW
     return [
         ";INSECTA EMBEDDED SESSION INFORMATION",

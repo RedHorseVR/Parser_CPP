@@ -1,0 +1,11 @@
+{
+  "name": "VClip",
+  "command": "<vflow_path> <file> --clipboard",
+  "console": true,
+  "keep_open": true,
+  "input": "file",
+  "optional": true,
+  "mcp": true,
+  "mcp_send_file": true,
+  "mcp_chatbot_file": true
+}

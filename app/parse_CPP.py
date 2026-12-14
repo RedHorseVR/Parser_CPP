@@ -20,12 +20,16 @@ import Combine
 import Console
 import CppFormat
 import CppScan
+import EnvPanel
+import ExtensionPanel
 import FlowFile
 import Install
 import InstallPanel
+import Language
 import Needs
 import OpenFile
 import Progress
+import ProjectEnv
 import Stamp
 import WindowPlace
 
@@ -41,7 +45,9 @@ HELP = """parse_CPP: a C or C++ file (.c .cpp .h .ino) in, a flow code file (.vf
     python app\\parse_CPP.py --open <file.cpp>    the same, then open the flow file by the system's association (a perfect parse only)
     python app\\parse_CPP.py <file.cpp> --no-combine
                                                    switch the combine off (it is on by default). --nocombine means the same.
-    python app\\parse_CPP.py <file.cpp> --combine [types]
+    python app\\parse_CPP.py <file.cpp> --no-combine [types]
+                                                   with types (set, process, output, event): those are never wrapped and end a run; wins over --combine.
+    python app\\parse_CPP.py <file.cpp> --combine [types | all]
                                                    choose which linear types are wrapped; no types means set, process, output and event.
                                                    By default every run of two or more linear rows (set, process, output, event, in any mix)
                                                    is wrapped in an inline box; each row keeps its old type in its comment.
@@ -97,6 +103,9 @@ SHOWN = 8  #   the lines of a difference printed on the console; the whole expor
 USER_PROBLEMS = (UnicodeDecodeError, OSError, CppFormat.FormatError)  #   what is wrong with the file you gave, not with the parser
 
 
+CANCELLED_LINE = "CANCELLED: the extension was not accepted, nothing was parsed"  #   the last line of a run the user cancelled at the extension window
+
+
 class Failure(Exception):
     """A step that did not finish: its name, and what went wrong in plain words."""
 
@@ -108,6 +117,16 @@ class Failure(Exception):
     def line(self):
         """The last line printed: the most useful sentence."""
         return "FAILED (%s): %s" % (self.step, self.message)
+
+
+class Cancelled(Failure):
+    """The user pressed Cancel (or closed the extension window): not a failure of the parser, but the run ends without a flow file and exits non-zero."""
+
+    def __init__(self):
+        super().__init__("extension", CANCELLED_LINE)
+
+    def line(self):
+        return CANCELLED_LINE
 
 
 def describe(problem):
@@ -188,8 +207,8 @@ def keep_or_replace(stamp, flow_path):
         print("  replaced   %s" % name)
 
 
-def run(path, combine=Combine.DEFAULT):
-    """Parse the file and check it. The PARSED line when the round trip is perfect; a Failure (the step and the reason) for anything else. combine: the types to collapse into inline boxes (default: set, process, output, event; None: none)."""
+def run(path, combine=Combine.DEFAULT, chooser=None):
+    """Parse the file and check it. The PARSED line when the round trip is perfect; a Failure (the step and the reason) for anything else. combine: the types to collapse into inline boxes (default: set, process, output, event; None: none). chooser: ExtensionPanel.Screen.ask or a stand-in; asked once when the extension is not accepted, it answers 'continue', 'cancel' or None (no screen: the warning line is printed and the parse goes on)."""
     import RoundTrip
 
     leftover = path + LEFTOVER
@@ -197,6 +216,13 @@ def run(path, combine=Combine.DEFAULT):
         os.remove(leftover)
     stamp, text = Stamp.Stamp.split(take("read", read_text, path))  #   VFlow's export stamp is read and its line taken out: it is not code
     print("parse_CPP  %s" % path)
+    said = take("read", Language.mismatch, path)
+    if said:
+        answer = chooser(path) if chooser else None
+        if answer == ExtensionPanel.CANCEL:
+            print("  extension  %s: cancelled in the window" % os.path.splitext(path)[1])
+            raise Cancelled()
+        print("  warning    %s" % said)  #   told on the console; with a window the user pressed Continue, with none the file is parsed anyway
     formatted = take("format", CppFormat.format_text, text)
     rows, walker, tree = take("parse", walk_with_progress, formatted, path)
     if tree.declared:
@@ -241,32 +267,35 @@ def say_version():
 
 
 def read_arguments(args):
-    """(file, wants_open, combine) when the arguments are one file, maybe --open, maybe --combine with its types or --no-combine (not both); None for anything else. combine is Combine.DEFAULT unless named, and None for --no-combine. The types are the words after --combine up to the next flag."""
+    """(file, wants_open, rule) when the arguments are one file, maybe --open, maybe --combine with the kinds to box (or `all`), maybe --no-combine with the kinds that are never boxed; None for anything else. rule is a Combine.Rule (default: Combine.DEFAULT and no breakers), or None for a bare --no-combine (the combine is off). A bare --no-combine with --combine is refused. The words after a flag, up to the next flag, are its kinds; the file stands before the flags."""
     file_names = []
     types = []
+    breakers = []
     wants_open = False
     combine = False
     off = False
-    reading_types = False
+    reading = None
     for arg in args:
         if arg == OPEN and not wants_open:
             wants_open = True
-            reading_types = False
+            reading = None
         elif arg == COMBINE and not combine:
             combine = True
-            reading_types = True
+            reading = types
         elif arg in (NO_COMBINE, NO_COMBINE_ALSO) and not off:
             off = True
-            reading_types = False
+            reading = breakers
         elif arg.startswith("--"):
             return None
-        elif reading_types:
-            types.append(arg)
+        elif reading is not None:
+            reading.append(arg)
         else:
             file_names.append(arg)
-    if len(file_names) != 1 or (off and combine):
+    if len(file_names) != 1 or (off and not breakers and combine):
         return None
-    return file_names[0], wants_open, None if off else (tuple(types) or Combine.DEFAULT)
+    if off and not breakers:
+        return file_names[0], wants_open, None
+    return file_names[0], wants_open, Combine.Rule(tuple(types) or Combine.DEFAULT, tuple(breakers))
 
 
 def no_input(args, reason=None):
@@ -295,12 +324,12 @@ def start(path, asker, screen=None):
         raise Failure("needs", Install.summary(declaration))
 
 
-def command_line(path, wants_open, combine=Combine.DEFAULT, asker=None, screen=None):
+def command_line(path, wants_open, combine=Combine.DEFAULT, asker=None, screen=None, chooser=None):
     """Parse, print, stop. 0 when the flow file is perfect; 1 for everything else (the last line printed says why)."""
     asker = asker or Console.Asker()
     try:
         take("start", start, path, asker, screen)
-        last = run(path, combine)
+        last = run(path, combine, chooser)
     except Failure as failure:
         if wants_open and failure.step == "check":
             print("  open       not opened: the flow file is not perfect")
@@ -319,13 +348,17 @@ def main(argv):
     found = read_arguments(args)
     if found is None:
         return no_input(args)
-    wrong = Combine.unknown(found[2] or ())
+    rule = found[2]
+    wrong = Combine.unknown([name for name in (rule.types + rule.breakers if rule else ()) if name != Combine.ALL])
     if wrong:
-        return no_input(args, "--combine takes linear rows only (%s), not: %s" % (", ".join(Combine.LINEAR), " ".join(wrong)))
+        return no_input(args, "--combine and --no-combine take linear rows only (%s, and all for --combine), not: %s" % (", ".join(Combine.LINEAR), " ".join(wrong)))
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(line_buffering=True)  #   every line leaves at once, also when the output is a pipe
+    code = ProjectEnv.route(args, Needs.Declaration(), Console.Asker(), EnvPanel.Screen())  #   the project's own environment (app_tree/env), when there is one or one is wanted (a button when there is a screen)
+    if code is not None:
+        return code
     screen = InstallPanel.Screen()  #   a window asks when there is a display (also from a console); with no display it opens none and the console question is asked
-    return command_line(found[0], found[1], found[2], screen=screen)
+    return command_line(found[0], found[1], Combine.effective(rule) if rule else None, screen=screen, chooser=ExtensionPanel.Screen.ask)
 
 
 if __name__ == "__main__":

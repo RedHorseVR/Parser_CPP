@@ -1,0 +1,6 @@
+{
+  "note": "Z 2.20.13: the ONE place the minimum Python is set. The launch file (Launch_Project.py) and Zygote's start check both read it. end_of_life: month a Python version stops getting security fixes (as Luis was told on 2026-12-12; check python.org).",
+  "minimum": [3, 11],
+  "end_of_life": {"3.10": "2026-10", "3.11": "2027-10"},
+  "download": "https://www.python.org/downloads/"
+}

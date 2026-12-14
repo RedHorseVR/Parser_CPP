@@ -25,16 +25,19 @@
   },
   "language": "PYTHON",
   "deploy": {
-    "requirements": "",
+    "requirements": "app_tree/requirements.txt",
     "window": true,
     "args": "",
     "include": [
       "app",
       ".zygote/VERSION.txt",
-      "app_tree/dependencies.json"
+      "app_tree/dependencies.json",
+      "app_tree/requirements.txt",
+      "app_tree/language/CPP/language.json"
     ],
     "exclude": [
-      "test_files"
+      "test_files",
+      "app_tree/env"
     ],
     "built_version": "PARSER_CPP_0.0.5",
     "target": "folder",

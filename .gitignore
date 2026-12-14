@@ -27,3 +27,10 @@ __pycache__/
 
 # A shortcut holds this computer's paths: Zygote makes it, it is never committed or shipped.
 *.lnk
+
+# What the program keeps for a person: this computer only, the README is tracked.
+/app_tree/user/*
+!/app_tree/user/README.md
+
+# What a chatbot generated through MCP (temp folder): never committed or shipped.
+/app_tree/temp/

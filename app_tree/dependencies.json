@@ -7,7 +7,21 @@
       "type": "folder",
       "path": "app",
       "kind": "required",
-      "why": "parse_CPP.py and the modules it imports (FlowFile, CppScan, CppTree, CppToFlow, FlowToCpp, CppFormat, RoundTrip, Needs, Install, Console, OpenFile, Combine, InstallPanel, Stamp, Progress) and cpp.clang-format"
+      "why": "parse_CPP.py and the modules it imports (FlowFile, CppScan, CppTree, CppToFlow, FlowToCpp, CppFormat, RoundTrip, Needs, Install, Console, OpenFile, Combine, InstallPanel, Stamp, Progress, Language, ProjectEnv, EnvPanel, ExtensionPanel, WindowPlace) and cpp.clang-format"
+    },
+    {
+      "name": "Language",
+      "type": "file",
+      "path": "app_tree/language/CPP/language.json",
+      "kind": "required",
+      "why": "the one file that names this parser's language: name, VFlow key, accepted extensions, entry program (Language.py)"
+    },
+    {
+      "name": "Requirements",
+      "type": "file",
+      "path": "app_tree/requirements.txt",
+      "kind": "required",
+      "why": "the pinned packages the project's own environment (app_tree/env) is built from; it sits BESIDE the folder env, because a pull or ZIP never carries what is inside app_tree/env"
     },
     {
       "name": "Version",
@@ -74,6 +88,7 @@
   ],
   "never_copied": [
     ".zygote/user",
+    "app_tree/env",
     "any file.cpp.roundtrip.txt left by a run that was not perfect"
   ]
 }

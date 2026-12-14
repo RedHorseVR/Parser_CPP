@@ -1,0 +1,282 @@
+{
+  "about": "The tools the MCP bridge offers a chatbot (Z 2.19.126.61): name, what it does, and the arguments it takes (JSON Schema). Written by hand; Zygote only reads it. The code of each is the method of the same name in ui_ux/mcp_bridge.py (BridgeTools).",
+  "tools": [
+    {
+      "name": "run_project",
+      "description": "Press Zygote's Run button: runs the open project the way the person would (in Zygote's Console tab). Takes no arguments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workbench_list",
+      "description": "Read the NAMES inside one folder of the workbench, only when you need the names (to open or show something, use workbench_select: it needs no list first). Folders end with a slash. The downloads folder and what is in it can be listed (read only). Zygote's other own folders (.git, .zygote, zip) are not shown.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder, written relative to the workbench top with slashes, for example app/ui_ux. Empty or left out: the top."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workbench_expand",
+      "description": "Open a folder in Zygote's workbench tree (the folders above it open too). A spoken name works, as in workbench_select.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder, relative to the workbench top."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workbench_collapse",
+      "description": "Close a folder in Zygote's workbench tree.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder, relative to the workbench top."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workbench_select",
+      "description": "Show / open / select a folder or a file in Zygote's workbench: a folder is selected in the tree and its files are shown; a file is shown in its folder and selected there. The selected file is what a tool is run on. One call is enough: a spoken name works (case, spaces and underscores do not matter: 'Zygote runtime' finds Zygote_runtime), and a bare name is looked for in the folder shown first, then its parent. The downloads folder and what is in it can be looked at (read only).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder or file, relative to the workbench top."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workbench_selected",
+      "description": "Say which file is selected in Zygote's workbench now, and which folder is shown. Takes no arguments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_commands",
+      "description": "List the commands the bridge may run (the project's commands folder and the Zygote commands, read fresh on every call, so a new command file shows at once without a restart; a command whose file says mcp is true), with what each takes. Takes no arguments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "execute_command",
+      "description": "Run one command by its name (as listed by list_commands, e.g. VFlow or Zygote VFlow), the same as choosing it in Zygote's Commands menu. Only a command whose file says mcp is true can be run. Without a file, a command that takes a file is run on the file selected in the workbench (or with no file when it allows that).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The command's name, for example VFlow or Zygote VFlow."
+          },
+          "file": {
+            "type": "string",
+            "description": "Optional: the file to run the tool on, relative to the workbench top. A file of the workbench needs a tool whose file says mcp_send_file is true; a file made with write_temp_file (in temp/) needs a tool whose file says mcp_chatbot_file is true."
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional: flags added to the command's line, only those its file lists under mcp_flags (list_commands shows them). Anything else is refused."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "write_temp_file",
+      "description": "Write a file you made (for example a code snippet) into the temp folder of Zygote's workbench; nothing else of the workbench can be written. Give a plain name (letters, numbers and underscores; spaces and dashes are turned into underscores; for example funny_shape.scad). A name already there gets _2, _3 ... and is never overwritten. Then run a tool on it with execute_command. The file is removed when MCP goes off. The temp folder appears only when a file is written.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The file name, for example funny_shape.scad (no folder)."
+          },
+          "content": {
+            "type": "string",
+            "description": "The text of the file."
+          }
+        },
+        "required": [
+          "name",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "download_file",
+      "description": "Get a file you made in this chat into Zygote: you write the file in your reply as a file card (a document or code file with a name), then call this with its name. Zygote's own chat window, already signed in, presses the card's Download; the file is saved in this chat's folder under downloads and a copy is put in temp, ready for execute_command. Nothing travels through this connector. Give the name exactly as the card shows it (the extension may be left out). If no card of that name is on the page, the answer says so.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The file's name or title as the chat shows it, for example snake_hunt.py."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "show_tab",
+      "description": "Show one tab of Zygote's bottom row (Zygote log, Project log, Console, a shell tab) by name; case and spaces do not matter.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The tab's name, for example Console."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "read_console",
+      "description": "Read the last lines of the Console tab and say whether its program is still running (read only).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "integer",
+            "description": "Optional: how many lines (1 to 200, default 30)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "press_commit",
+      "description": "Press Git > Commit, the same as the person would.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "press_git_push",
+      "description": "Press Git > Push. The window asks the person first (a plain yes); the answer says what they chose.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "press_deploy",
+      "description": "Press Deploy. The window asks the person first (a plain yes); it then opens Deploy's window for the person.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "press_pull_zip",
+      "description": "Press the Pull ZIP button of the Chatbot tab, the same as the person would.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "press_push_zip",
+      "description": "Press the Push ZIP button of the Chatbot tab, the same as the person would.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read_file",
+      "description": "Read the live text of one workbench file, in parts. Says its size and line count. A spoken name works as in workbench_select. A file that is not text is refused.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file, relative to the workbench top or a spoken name, for example test.py."
+          },
+          "start": {
+            "type": "integer",
+            "description": "Optional: first line (default 1)."
+          },
+          "lines": {
+            "type": "integer",
+            "description": "Optional: how many lines (default all that fit in 60000 bytes)."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_file_to_chat",
+      "description": "Send one workbench file to this chat as an attached file, the same way Zygote's Send log does (any file up to 20 MB, text or not). The person asked for it in words. The file stays where it is.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file, relative to the workbench top or a spoken name, for example test.py."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

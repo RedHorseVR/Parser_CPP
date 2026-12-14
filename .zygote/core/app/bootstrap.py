@@ -129,7 +129,7 @@ def set_icon(window):
     """Zygote's icon on a window of the build (Windows: the .ico; elsewhere the .png). A missing icon never stops the build."""
     import tkinter
     icons = ROOT / 'app_tree' / 'assets' / 'icons'
-    pictures = ROOT / 'app' / 'assets'
+    pictures = ROOT / 'app_tree' / 'assets' / 'PNG'
     try:
         if os.name == 'nt' and (icons / 'zygote.ico').is_file():
             window.iconbitmap(str(icons / 'zygote.ico'))

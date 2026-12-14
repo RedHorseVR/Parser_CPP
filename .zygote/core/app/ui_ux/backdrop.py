@@ -13,9 +13,9 @@ VEIL = 120                                                   # how white the vei
 
 def backdrop_pixmap(width, height, veil=VEIL):
     """The picture filling width x height (aspect kept, the middle shown), under the veil (0 = full color: the splash; the About box keeps the muted look)."""
-    picture = QPixmap(str(core.SYSTEM_ASSETS / PICTURE))
+    picture = QPixmap(str(core.system_picture(PICTURE)))
     if picture.isNull():
-        raise core.ZygoteError(f'The picture {PICTURE} is missing from {core.SYSTEM_ASSETS}. Unpack the build ZIP again.')
+        raise core.ZygoteError(f'The picture {PICTURE} is missing from {core.PNG_FOLDER}. Unpack the build ZIP again.')
     scaled = picture.scaled(width, height, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
     shown = scaled.copy((scaled.width() - width) // 2, (scaled.height() - height) // 2, width, height)
     if veil:

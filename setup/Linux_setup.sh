@@ -1,0 +1,2 @@
+#!/bin/sh
+python3 "$(dirname "$0")/../app_tree/OS_setup/Launch_Project.py" || echo "Setup did not finish. If no message above says why: install Python 3.11 or newer with your package manager and run this again."

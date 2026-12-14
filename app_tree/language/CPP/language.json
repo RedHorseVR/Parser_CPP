@@ -1,0 +1,6 @@
+{
+  "name": "Parser_Cpp",
+  "key": "C++.key",
+  "extensions": [".c", ".cpp", ".h", ".ino"],
+  "entry": "app/parse_CPP.py"
+}

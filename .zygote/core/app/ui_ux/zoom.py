@@ -51,5 +51,6 @@ class IconZoomFilter(ZoomFilter):
     def resized(self, size):
         icon = int(size * 4)                                  # big enough to match the text
         self.view.setIconSize(QSize(icon, icon))
-        self.view.setGridSize(QSize(max(icon + 24, int(size * 8.5)), icon + int(size * 3.4)))   # snug: the icon, then the name
+        letter = self.view.fontMetrics().horizontalAdvance('abcdefghijklmnopqrstuvwxyz') / 26
+        self.view.setGridSize(QSize(max(icon + 8, round(letter * 10) + 8), icon + int(size * 3.4)))   # Z 2.20.6 (Luis, picture): the sideways gap was too wide; Z 2.20.8: one letter narrower again; the cell is the name's room (ten average letters) and never narrower than its icon
         self.view.setSpacing(2)

@@ -10,6 +10,7 @@ list or menu. The baseline blocks (RUNNERS, CHECKERS, BUILD, RUN, DEBUG, TOOLS) 
 app/data/language_blocks.json, not in the code: every file carries the baseline blocks and nothing else until a person adds a system block in the editor.
 The first build reads the runners only. Generic blocks add to the system's block; where both hold the same entry, the system's block wins (it is listed first)"""
 import json
+import os
 import platform
 from pathlib import Path
 
@@ -94,6 +95,23 @@ def parse(text):
         elif current is not None:
             blocks[current].append(word)
     return blocks
+
+
+def offered(project=None):
+    """Z 2.19.126.88 (Luis): the languages that may be OFFERED for a new project: the .lang files that have at least one runner (the plain RUNNERS block or any RUNNERS-<system> block). Others wait until a runner is written in."""
+    found = []
+    for name in names(project):
+        blocks = read(name, project)
+        if any(entries for block, entries in blocks.items() if block == 'RUNNERS' or block.startswith('RUNNERS-')):
+            found.append(name)
+    return found
+
+
+def requirements(language, project=None):
+    """The lines of the language's REQUIREMENTS block ([] for no language or no block)."""
+    if not (language or '').strip():
+        return []
+    return read(language, project).get('REQUIREMENTS', [])
 
 
 def path_of(language, project=None):
@@ -183,3 +201,50 @@ def write(language, blocks, project=None):
             target = place / (one + SUFFIX)          # the file that is there keeps its own capitals
     target.write_text(serialize(blocks), encoding='utf-8')
     return target
+
+
+EXTENSIONS_DATA = Path(__file__).resolve().parents[1] / 'data' / 'language_extensions.json'    # Z 2.19.126.97: file type -> the name of its language file, as data
+SKIP_FOLDERS = ('node_modules', '__pycache__', 'downloads', 'temp')
+SCAN_LIMIT = 5000                                                                               # files looked at: never a long walk
+
+
+def detect(project):
+    """The language of the code in a project, by the most common file type that a language file with a runner claims ('' = none found). Dot folders and big dependency folders are skipped."""
+    try:
+        claims = json.loads(EXTENSIONS_DATA.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise ZygoteError(f'The language extensions file {EXTENSIONS_DATA} cannot be read: {error}') from error
+    usable = {name.lower(): name for name in offered(project)}
+    counts, seen = {}, 0
+    for place, folders, files in os.walk(core.clean_path(project)):
+        folders[:] = [one for one in folders if not one.startswith('.') and one not in SKIP_FOLDERS]
+        for file in files:
+            seen += 1
+            language = usable.get(str(claims.get(Path(file).suffix.lower(), '')).lower())
+            if language:
+                counts[language] = counts.get(language, 0) + 1
+        if seen >= SCAN_LIMIT:
+            break
+    return max(counts, key=counts.get) if counts else ''
+
+
+def fill_when_empty(project):
+    """Z 2.19.126.97 (Luis): once per project, when NO language was chosen (the person's choice always wins; Zygote's own folder stays at none): the language found in the code is saved and the first runner of this
+    system is put in every mode whose runner is empty. Returns (language, runner) when something was filled, else None. Asked once only: a person who clears the language is not asked again."""
+    state = core.load_state(project)
+    if state.get('language') or state.get('language_checked') or core.is_zygote_project(project):
+        return None
+    state['language_checked'] = True
+    core.save_state(project, state)
+    found = detect(project)
+    if not found:
+        return None
+    set_language(project, found)
+    runner = runner_hint(project)
+    if runner:
+        for mode in core.RUN_MODES:
+            now = core.run_settings(project, mode)
+            if not now['runner']:
+                core.set_run_settings(project, mode, runner, now['entry'], now['args'])
+    return found, runner
+

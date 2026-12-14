@@ -1,0 +1,22 @@
+{
+  ".py": "PYTHON",
+  ".pyw": "PYTHON",
+  ".cpp": "C++",
+  ".cc": "C++",
+  ".hpp": "C++",
+  ".cs": "C#",
+  ".js": "JS",
+  ".mjs": "JS",
+  ".html": "HTML",
+  ".htm": "HTML",
+  ".java": "JAVA",
+  ".go": "GO",
+  ".rs": "RUST",
+  ".pl": "PERL",
+  ".m": "MATLAB",
+  ".dart": "DART",
+  ".scad": "SCAD",
+  ".ino": "ARDUINO",
+  ".bat": "DOS",
+  ".cmd": "DOS"
+}

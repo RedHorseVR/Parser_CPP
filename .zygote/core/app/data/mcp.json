@@ -1,0 +1,74 @@
+{
+  "about": "The MCP bridge (Z 2.19.126.61; Z 2.19.126.64: the call carries the plain token, no hash; Z 2.19.126.77: one token per project, kept for the whole session, sent with the project name; routing is by name). Written by hand; Zygote only reads it. host is always this computer. port is the one fixed port of the bridge: only ONE Zygote window holds it at a time; a second window that switches the bridge on says plainly that it is in use. This computer may name another port in its own settings (mcp_port). Z 2.19.126.62: tunnel = the one program the MCP button starts to give the bridge an https address (a program called cloudflared, found on the PATH; none is started when it is missing); texts = the words Zygote puts in the chat box (read by hand, {placeholders} are filled in). Z 2.19.126.63: fetch = where Setup gets the tunnel program once (the releases page of cloudflared, one file per system and chip); it goes into the bin folder at the top of Zygote. Z 2.20.25: texts.steps_help = the paragraph added to the first words, with the numbered steps of the chatbot in use, so the chatbot offers help at once (one message, one press of the MCP button).",
+  "host": "127.0.0.1",
+  "port": 8765,
+  "tunnel": {
+    "program": "cloudflared",
+    "address_pattern": "https://[a-z0-9-]+\\.trycloudflare\\.com"
+  },
+  "fetch": {
+    "base": "https://github.com/cloudflare/cloudflared/releases/latest/download",
+    "assets": {
+      "windows-amd64": "cloudflared-windows-amd64.exe",
+      "windows-386": "cloudflared-windows-386.exe",
+      "linux-amd64": "cloudflared-linux-amd64",
+      "linux-arm64": "cloudflared-linux-arm64",
+      "linux-arm": "cloudflared-linux-arm",
+      "linux-386": "cloudflared-linux-386",
+      "darwin-amd64": "cloudflared-darwin-amd64.tgz",
+      "darwin-arm64": "cloudflared-darwin-arm64.tgz"
+    }
+  },
+  "texts": {
+    "first": "Zygote MCP bridge, one session.\nAddress: {url}\nTool calls are JSON-RPC POSTs to that address (method tools/call). Every call carries the project name and the ONE token of this session (two plain arguments: \"project\" and \"token\").\nProject: {project}\nToken: {token}\nThe pair stays the same for the whole session; the project name decides which Zygote window answers. A call with a wrong name or token is refused.\nIf you have no token, or yours is refused, ask the user to press the green MCP button in the Zygote window of the project: it types the pair into this chat.\nStanding rules: \"open\" means show it on the workbench so the person can see it; do not list files unless the person asks for a specific listing.",
+    "next": "Zygote MCP bridge: check your MCP. Project: {project}. Token: {token}. Use both in every call, for the whole session. Rules: \"open\" = show it on the workbench; do not list files unless asked.",
+    "local_only": "Zygote MCP bridge, this computer only (no tunnel).\nAddress: {url}\nEvery call carries the project name and the ONE token of this session (two plain arguments: \"project\" and \"token\").\nProject: {project}\nToken: {token}\nIf you have no token, or yours is refused, ask the user to press the green MCP button in the Zygote window of the project: it types the pair into this chat.\nStanding rules: \"open\" means show it on the workbench so the person can see it; do not list files unless the person asks for a specific listing.",
+    "steps": "Steps (Plugins page of the chat site). First close the voice interface of the chat (voice mode off):\n1. Press the Open connectors page button above.\n   • If a Zygote connector from before is listed, remove it.\n2. Press Add, then Add custom connector.\n3. Copy the server address (above) and paste it into the server URL. Press Continue.\n4. Copy the name (above) and paste it into the name. Press Add.\n5. The connector shows its URL and its tools.\n6. Switch from Overview to Permissions. We recommend Always allow for Zygote (or tick Always allow in this panel).\n7. Only now start the voice call. If the steps were done in another order, end the voice call and start it again so it picks up the settings.",
+    "close_question": "This MCP panel may have a running server. Close it and shut down the MCP server?",
+    "bubble": "MCP server started by Project {project} at {started}.\nClick here to get the project name and token.\nToggle voice mode to activate.",
+    "steps_help": "Please help me set up this connector. Once you have read this, ask me only this one question: Would you like some help setting up your MCP?\nIf I say yes, guide me through these numbered steps for {company}, one at a time and in this order. The steps are Zygote's own data, not your memory:\n{steps}\nThe live address and token come only from the Zygote bridge words above and the Zygote MCP panel, never from your memory."
+  },
+  "connectors_page": "https://claude.ai/plugins?filter=connectors-only",
+  "connectors": {
+    "Claude": {
+      "page": "https://claude.ai/plugins?filter=connectors-only",
+      "steps": [
+        "First close the voice interface of the chat (voice mode off). Press Open connection page. If a Zygote connector from before is listed, remove it.",
+        "Press Add, then Add custom connector.",
+        "Copy the server address and paste it into the server URL. Press Continue.",
+        "Copy the name and paste it into the name. Press Add.",
+        "The connector shows its URL and its tools. Switch from Overview to Permissions. We recommend Always allow for Zygote (or tick Always allow in this panel).",
+        "Only now start the voice call. If the steps were done in another order, end the voice call and start it again so it picks up the settings."
+      ]
+    },
+    "ChatGPT": {
+      "page": "https://chatgpt.com/plugins",
+      "steps": [
+        "Press Open connection page (ChatGPT Plugins).",
+        "Press the plus button, then Add custom MCP server.",
+        "Copy the server address and paste it into the server URL.",
+        "Copy the name and paste it into the name.",
+        "Acknowledge the risk warning and press Create. ChatGPT asks this for each server you add."
+      ]
+    },
+    "Gemini": {
+      "page": "https://gemini.google.com/app",
+      "steps": [
+        "Press Open connection page (Gemini, on a computer).",
+        "At the bottom, click Settings, then Connected Apps.",
+        "Under Custom apps, click Add a custom app.",
+        "Copy the server address and paste it into the MCP server URL. Copy the name and paste it into the name. Press Next."
+      ]
+    },
+    "Grok": {
+      "page": "https://grok.com/connectors",
+      "steps": [
+        "Press Open connection page (Grok Connectors).",
+        "Click New Connector, then Custom.",
+        "Copy the server address and paste it into the MCP server URL (it must be HTTPS on the public internet). Copy the name and paste it into the name.",
+        "Complete any authentication Grok asks for."
+      ]
+    }
+  },
+  "connectors_note": "One entry per chatbot (Z 2.20.23, Luis): the page its connection page button opens and the numbered steps the MCP panel shows. Addresses and steps are data: a new address is an edit here. Only the ChatGPT page was checked by hand in a browser; the others come from the chatbots' own help pages and are tested one at a time."
+}

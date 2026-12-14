@@ -121,7 +121,7 @@ class ZygoteLogFile:
 
 class LogPicker(QDialog):
     """Z 2.19.126.34: how much of the log: an hours box and a minutes box (counted back from the log's own last entry), or all of it. The last choice is kept per project
-    (.zygote\\user\\zygote.json, key log_window); the first time it is 1 hour 0 minutes. One dialog for Copy log and Send log, for both logs."""
+    (.zygote\\user\\zygote.json, key log_window); the first time it is 0 hours 15 minutes. One dialog for Copy log and Send log, for both logs."""
 
     def __init__(self, parent, first, what):
         super().__init__(parent)
@@ -146,14 +146,17 @@ class LogPicker(QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         self.everything.toggled.connect(self.changed)
-        self.hours.valueChanged.connect(self.changed)
-        self.minutes.valueChanged.connect(self.changed)
+        self.hours.valueChanged.connect(self.box_edited)
+        self.minutes.valueChanged.connect(self.box_edited)
+        self.changed()
+
+    def box_edited(self):
+        """Z 2.20.25.6 (Luis): the boxes are never frozen; setting a time is the person choosing a time, so All of it unticks itself (an event, no timer)."""
+        self.everything.setChecked(False)
         self.changed()
 
     def changed(self):
-        """The boxes are not used while All of it is ticked; 0 h 0 min is nothing to keep, so OK waits."""
-        self.hours.setEnabled(not self.everything.isChecked())
-        self.minutes.setEnabled(not self.everything.isChecked())
+        """0 h 0 min is nothing to keep, so OK waits (unless All of it is ticked)."""
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(self.everything.isChecked() or self.hours.value() + self.minutes.value() > 0)
 
     def chosen(self):

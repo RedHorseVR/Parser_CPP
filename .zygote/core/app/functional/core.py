@@ -16,10 +16,13 @@ import filecmp
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 
+import pathsetup
 from functional.changed_files import ChangedFiles
 
 # Z 2.0: a project is its own code (app\), its made ZIPs (zip\), START_HERE.md, and a hidden .zygote\ folder that holds
@@ -28,7 +31,7 @@ DOT = '.zygote'
 # Z 2.15: what is NOT machine state lives in the app tree, next to app: architecture, assets, bat, help, language, notes, setup, tests, tools, utils. It changes
 # slower than the code and belongs to the project. .zygote keeps only the machine's side (bin, config, core, credentials, env, logs, user and the version).
 TREE = 'app_tree'
-TREE_FOLDERS = ('architecture', 'assets', 'bat', 'help', 'language', 'notes', 'setup', 'tests', 'tools', 'utils')
+TREE_FOLDERS = ('architecture', 'assets', 'bat', 'help', 'language', 'notes', 'OS_setup', 'setup', 'tests', 'tools', 'utils')
 
 
 def zpath(root, *parts):
@@ -46,19 +49,41 @@ def zrel(*parts):
 # into them and a project ZIP leaves them out (the user and credentials folders only on request).
 SACRED = ('.git', 'zip', 'downloads', '.zygote/zip', '.zygote/core_zips', '.zygote/user', '.zygote/credentials', '.zygote/logs', '.zygote/env', '.zygote/models', 'app_tree/env')
 PRIVATE = ('.zygote/user', '.zygote/credentials')       # the ones a person may deliberately carry to another machine
-NEVER_ZIPPED = ('.git', '.pytest_cache', 'zip', 'downloads', '.zygote/zip', '.zygote/core_zips', 'deploy', '.zygote/logs', '.zygote/env', 'app_tree/env', '.zygote/models', '.zygote/chatbots', '.zygote/chatbot_clues', '.zygote/user/core_undo', 'app_tree/tools/c/build')     # (the chatbot window's sign-in never travels, whatever is ticked: every .zygote/user/<company>_profile folder is left out by package_files)    # (__pycache__ is left out wherever it is)
+NEVER_ZIPPED = ('.git', '.pytest_cache', 'zip', 'downloads', '.zygote/zip', '.zygote/core_zips', 'deploy', '.zygote/logs', '.zygote/env', 'app_tree/env', 'app_tree/user', '.zygote/models', '.zygote/chatbots', '.zygote/chatbot_clues', '.zygote/user/core_undo', 'app_tree/tools/c/build', 'bin', 'temp', 'app_tree/temp')     # (the chatbot window's sign-in never travels, whatever is ticked: every .zygote/user/<company>_profile folder is left out by package_files)    # (__pycache__ is left out wherever it is)
 ZYGOTE_ROOT = Path(__file__).resolve().parents[2]
 ICON_FILE = zpath(ZYGOTE_ROOT, 'assets', 'icons', 'zygote.ico')
-SYSTEM_ASSETS = ZYGOTE_ROOT / 'app' / 'assets'                              # Z 2.19.39: Zygote's own pictures and the credits live in the core (app\\assets), never in a project's icons folder
-CREDITS_FILE = SYSTEM_ASSETS / 'CREDITS.txt'                                # where each icon of the set comes from and its license; travels with the icons (Make ZIP, Deploy)
-CONSTRUCTION_ICON = SYSTEM_ASSETS / 'under_construction.png'   # the hard hat of the "Under construction" toast (Flaticon, credited in CREDITS.txt); data: replace the file to change it
-SOURCE_ICON = SYSTEM_ASSETS / 'source.png'            # the picture of the app folder (the main code); data: replace the file to change it
-BRICKS_ICON = SYSTEM_ASSETS / 'bricks.png'            # the picture of the Libs folder (colored bricks: the core modules a program is built from)
-EXTRAS_ICON = SYSTEM_ASSETS / 'extras.png'            # the picture of the extras folder (the falling blocks)
-START_HERE_ICON = SYSTEM_ASSETS / 'start_here.png'    # the picture of START_HERE.md (a brain over a book, blue, see-through)
-DOWNLOADS_ICON = SYSTEM_ASSETS / 'downloads.png'    # the picture of the downloads folder and of the Open Downloads folder item (a ring, a green inside, a down arrow on a line; drawn by Luis)
-DEPLOY_ICON = SYSTEM_ASSETS / 'deploy.png'            # the picture of the deploy folder (the rocket; see functional/deploy.py)
-APP_TREE_ICON = SYSTEM_ASSETS / 'app_tree.png'      # the picture of the app_tree folder in the Workbench (data: replace the file to change it)
+ICON_SET = zpath(ZYGOTE_ROOT, 'assets', 'icons')                  # Z 2.20.25: Zygote's icons: the .ico files (Z 2.20.25.1: the assorted box; one for every picture Zygote has; a project pulls only what it uses)
+PNG_FOLDER = zpath(ZYGOTE_ROOT, 'assets', 'PNG')                   # Z 2.20.25 (Luis): every picture of Zygote's own that is a PNG (the folder pictures, the splash, the rings)
+SVG_FOLDER = zpath(ZYGOTE_ROOT, 'assets', 'SVG')                   # Z 2.20.25: every drawing of Zygote's own, and the drawings of the icon set (NAME.svg beside NAME.ico by name)
+
+
+def system_picture(name):
+    """The ONE place that knows where Zygote's own picture of this file name is (Z 2.20.25): an .svg is in app_tree/assets/SVG, anything else in app_tree/assets/PNG. The file name is
+    all a caller gives; nothing reads app/assets any more (it is gone)."""
+    return (SVG_FOLDER if str(name).lower().endswith('.svg') else PNG_FOLDER) / name
+
+CREDITS_FILE = zpath(ZYGOTE_ROOT, 'assets', 'CREDITS.txt')                                # where each icon of the set comes from and its license; travels with the icons (Make ZIP, Deploy)
+CONSTRUCTION_ICON = system_picture('under_construction.png')   # the hard hat of the "Under construction" toast (Flaticon, credited in CREDITS.txt); data: replace the file to change it
+SOURCE_ICON = system_picture('source.png')            # the picture of the app folder (the main code); data: replace the file to change it
+BRICKS_ICON = system_picture('bricks.png')            # the picture of the Libs folder (colored bricks: the core modules a program is built from)
+TOOLS_ICON = system_picture('tools.png')              # Z 2.19.126.69: the picture of the tools folder (a gear)
+EXTRAS_ICON = system_picture('extras.png')            # the picture of the extras folder (the falling blocks)
+START_HERE_ICON = system_picture('start_here.png')    # the picture of START_HERE.md (a brain over a book, blue, see-through)
+ZIPPER_ICON = system_picture('zip_file.svg')                  # Z 2.20.5 (Luis): the picture of a .zip file (drawn for Zygote, from his prototype)
+ZIP_FOLDER_ICON = system_picture('zip_folder.svg')           # Z 2.20.6 (Luis): the zip folder: a folder with the small zipper in the middle
+GIT_FOLDER_ICON = system_picture('git_folder.svg')           # the .git folder: a folder stamped with our own drawn branch (not the Git logo)
+GIT_FILE_ICON = system_picture('git_file.svg')               # .gitignore: the same branch by itself
+ZYGOTE_FOLDER_ICON = system_picture('zygote_folder.png')     # the .zygote folder: a folder stamped with the Zygote logo
+ICONS_PNG_ICON = system_picture('icons_png.png')                          # Z 2.20.25.1 (Luis): the PNG folder wears a round white disc that says PNG, like the ICO and SVG ones
+ICONS_SVG_ICON = system_picture('icons_svg.png')
+ICONS_FOLDER_ICON = system_picture('icons_ico.png')                       # Z 2.20.7 (Luis): the icon library folder (app_tree/assets/icons) wears its own picture
+THERMOMETER_ICON = system_picture('temp_folder.svg')        # Z 2.20.5 (Luis): the picture of the temp folder
+DOWNLOADS_ICON = system_picture('downloads.png')    # the picture of the downloads folder and of the Open Downloads folder item (a ring, a green inside, a down arrow on a line; drawn by Luis)
+SETUP_ICON = system_picture('setup_rocket.svg')        # Z 2.20.24 (Luis): the root setup folder's picture: a rocket pointing straight up with its plume underneath (drawn for Zygote)
+STEMS_ICON = system_picture('stems_folder.svg')      # Z 2.20.25 (Luis): the stems folder: a folder with a green sprout (drawn for Zygote)
+TEST_ICON = system_picture('test_files.svg')         # Z 2.20.25 (Luis): the test files folder: a test sheet with check boxes and a pencil (drawn for Zygote, modeled on his prototype)
+DEPLOY_ICON = system_picture('deploy.png')            # the picture of the deploy folder (the rocket; see functional/deploy.py)
+APP_TREE_ICON = system_picture('app_tree.png')      # the picture of the app_tree folder in the Workbench (data: replace the file to change it)
 UI_PICTURES = zpath(ZYGOTE_ROOT, 'assets', 'ui')            # the pictures of Zygote's own buttons and rows (recycle_bin.png, up_folder.png): swap the file, no rebuild
 NOTEPAD = 'notepad.exe'                      # "Open as text" always uses Notepad
 VERSION_PLACES = ('.zygote/VERSION.txt', 'VERSION.txt')   # a folder from before Z 2.0 (or a foreign one) keeps it at the root; both are read
@@ -66,6 +91,14 @@ VERSION_PLACES = ('.zygote/VERSION.txt', 'VERSION.txt')   # a folder from before
 
 class ZygoteError(Exception):
     pass
+
+
+class MissingModule(ZygoteError):
+    """Z 2.20.10: a Python module Zygote itself needs is not installed in its environment; `.module` is the import name. The window answers it with the "Install it?" dialog (never a bare error)."""
+
+    def __init__(self, module, text):
+        super().__init__(text)
+        self.module = module
 
 
 class LockedFiles(ZygoteError):
@@ -99,7 +132,7 @@ def is_nested_git(rel):
 
 # The project's own copy of Zygote and its settings: blue like the sacred folders (shown first, never copied, renamed or thrown away), but a build ZIP may still
 # write into them (only Update writes the core; nothing else is blocked).
-FROZEN = ('.zygote/core', '.zygote/config', '.zygote/bin', '.zygote/languages', '.zygote/chatbots')      # Z 2.19.126.29: the language files and the chatbot clues are core too: blue
+FROZEN = ('.zygote/core', '.zygote/config', '.zygote/bin', '.zygote/languages', '.zygote/chatbots', '.zygote/commands', '.zygote/stems')      # Z 2.19.126.29: the language files and the chatbot clues are core too: blue
 
 
 def is_protected_file(rel):
@@ -136,7 +169,7 @@ def now():
 # ---- the project's own record: TWO files. What belongs to the PROJECT travels with it (.zygote\config\project.json: name, icon, run settings, entry point, look, deploy settings,
 # the agents' saved prompts). What belongs to THIS COMPUTER stays out of every ZIP (.zygote\user\zygote.json: window place, zoom, layout, shells, console choice, git program...).
 # One rule: files in user never travel, files in config always do.
-PROJECT_KEYS = ('name', 'icon', 'run', 'entry', 'theme', 'outer_color', 'deploy', 'ai_prompts', 'license', 'language', 'output')
+PROJECT_KEYS = ('description', 'description_auto', 'name', 'icon', 'run', 'entry', 'theme', 'outer_color', 'deploy', 'ai_prompts', 'license', 'language', 'output', 'readme_declined')
 PERSONAL_KEYS = ('chatbots', 'chatbot_microphone', 'env_python')               # Z 2.19.49: the chat addresses belong to the person, never to the project: this computer's record wins over a project.json that arrives in a ZIP
 
 
@@ -243,6 +276,9 @@ def load_settings():
         raise ZygoteError(f'{path} is damaged ({error}). Fix or delete it.') from error
 
 
+RECENT_KEY = 'recent_projects'                           # Z 2.20.6: this computer's settings: the project folders opened last, newest first
+RECENT_LIMIT = 10
+ALWAYS_WORKBENCH_KEY = 'always_open_workbench'           # Z 2.20.6 (Luis): the tick that stops the start question of a workbench Zygote (default off)
 LAST_CHATBOT_KEY = 'last_chatbot'                         # Z 2.19.126.50: in this computer's settings: the front address of the company used last (a blank session opens on it)
 SCRATCH_PREFIX = 'zygote_new_'                            # Z 2.19.126.50: a blank session's working folder in the computer's temp folder: it ends with the window
 
@@ -319,7 +355,55 @@ def read_version(project):
     if path is None:
         return None
     lines = path.read_text(encoding='utf-8').strip().splitlines()
+    if lines and lines[0].startswith(CONFLICT_HEAD):                   # Z 2.19.126.91 (Luis): a merge left git's markers here: the HEAD (this computer's) side is the version
+        lines = lines[1:]
     return lines[0].strip() if lines else None
+
+
+CONFLICT_HEAD = '<<<<<<<'                                     # the first marker git writes in a file that has a merge conflict
+HEAD_FLAG = ' << HEAD'                                        # what the header adds after the version while the version file holds a conflict
+
+
+def version_in_conflict(project):
+    """True while the version file holds git's conflict markers (the project is under merge resolution)."""
+    path = next((Path(project) / rel for rel in VERSION_PLACES if (Path(project) / rel).is_file()), None)
+    return path is not None and path.read_text(encoding='utf-8').lstrip().startswith(CONFLICT_HEAD)
+
+
+def heal_commands_folder(project):
+    """Z 2.19.126.91 (Luis): the commands folder at the project root is REQUIRED, empty by default (the user's own commands go in it). Made when it is missing. Returns the line to say, or ''."""
+    folder = clean_path(project) / COMMANDS_FOLDER
+    if folder.exists():
+        return ''
+    folder.mkdir()
+    return f'The folder {COMMANDS_FOLDER} was missing and has been made (empty: your own commands go in it).'
+
+
+APP_USER = 'app_tree/user'
+APP_USER_README = zpath(ZYGOTE_ROOT, 'assets', 'app_user_README.md')
+APP_USER_IGNORE = ('/app_tree/user/*', '!/app_tree/user/README.md')
+
+
+def ensure_app_user(project):
+    """Z 2.20.6 (Luis, the app tree shape): app_tree/user is the one home of what a program keeps for a person. Made with its README when missing, and the top .gitignore keeps the README only (written
+    only where a .gitignore already exists; adopt writes the whole file). Nothing that is there is replaced. Returns the sentences for the Log (empty when nothing was needed)."""
+    project = clean_path(project)
+    said = []
+    folder = project.joinpath(*APP_USER.split('/'))
+    if not (project / '.zygote').is_dir():
+        return said
+    if not (folder / 'README.md').is_file():
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'README.md').write_text(APP_USER_README.read_text(encoding='utf-8'), encoding='utf-8')
+        said.append(f'{APP_USER}/README.md was missing and has been made.')
+    top = project / '.gitignore'
+    if top.is_file():
+        lines = top.read_text(encoding='utf-8').splitlines()
+        missing = [one for one in APP_USER_IGNORE if one not in [line.strip() for line in lines]]
+        if missing:
+            top.write_text('\n'.join(lines) + ('\n' if lines else '') + '\n# What the program keeps for a person: this computer only, the README is tracked.\n' + '\n'.join(missing) + '\n', encoding='utf-8')
+            said.append(f'.gitignore now keeps only the README of {APP_USER}.')
+    return said
 
 
 def track_version(project):
@@ -343,7 +427,7 @@ def version_direction(before, after):
 
 
 # ---- assets: a dropped file of a known type goes to its own folder under .zygote\assets ---------------------------------------------------
-ASSET_FOLDERS = {'.ico': 'icons', '.png': 'icons', '.icns': 'icons'}       # file type -> its folder in .zygote\assets (icons are the first type; more are added here)
+ASSET_FOLDERS = {'.ico': 'icons', '.icns': 'icons', '.png': 'PNG', '.svg': 'SVG'}       # file type -> its folder in app_tree\\assets (Z 2.20.25: icons hold the .ico files, the pictures and drawings have their own folders)
 
 
 def asset_folder(path):
@@ -436,12 +520,16 @@ def refresh_beside_shortcut(old_beside, project):
     return f'The shortcut beside the folder is now {target.name}: it points at the renamed project.'
 
 
+SHCNF_PATHW = 0x0005                                           # Z 2.20.14: SHChangeNotify flags
+SHCNF_FLUSHNOWAIT = 0x3000                                     # return at once: do not wait until every shell window has handled the notice (a busy window froze the desktop)
+
+
 def notify_shell(folder):
     """Tell Windows that a folder changed, so icon marks (TortoiseGit) are asked for again. An API call in this process, not a new process.
     Returns False where there is no Windows shell (nothing to tell)."""
     if not hasattr(ctypes, 'windll'):
         return False
-    ctypes.windll.shell32.SHChangeNotify(0x00001000, 0x0005, os.path.normpath(str(folder)), None)       # SHCNE_UPDATEDIR, SHCNF_PATHW
+    ctypes.windll.shell32.SHChangeNotify(0x00001000, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, os.path.normpath(str(folder)), None)       # SHCNE_UPDATEDIR; Z 2.20.14: the call returns at once (no wait for every shell window)
     return True
 
 
@@ -492,14 +580,46 @@ def inspect_zip(zip_path):
         version = zf.read(member).decode('utf-8').strip().splitlines()
         if not version:
             raise ZygoteError(f'{zip_path.name}: VERSION.txt is empty')
-        write, skipped = [], []
+        write, skipped, odd = [], [], []
         for info in members:
             rel = info.filename.replace('\\', '/')[len(strip):]
             if is_sacred(rel) or is_nested_git(rel):
                 skipped.append(rel)
+            elif odd_name(rel):
+                odd.append(rel)                                               # Z 2.20.8 (Luis): a name with letters outside plain ASCII is never written (the cause of the VFlow pull failure); it is listed for the person
             else:
                 write.append((info.filename, rel))
-    return {'version': version[0].strip(), 'strip': strip, 'write': write, 'skipped': skipped, 'names': [rel for _member, rel in write] + skipped}
+    return {'version': version[0].strip(), 'strip': strip, 'write': write, 'skipped': skipped, 'odd': odd, 'names': [rel for _member, rel in write] + skipped}
+
+
+def odd_name(rel):
+    """Z 2.20.8 (Luis, after the VFlow pull failed on re-encoded GitHub link names): True when a path holds a character outside plain ASCII. The ONE gate for names a ZIP brings in: such a name is
+    skipped (never written) and listed, so a name Windows cannot write can never block a pull. A real file with an accent is skipped too, and listed; the person decides."""
+    return any(ord(letter) > 127 for letter in rel)
+
+
+def odd_names_on_disk(project, rels):
+    """The listed names that exist as files in the project (a copy an earlier pull left). Nothing is written."""
+    project = clean_path(project)
+    found = []
+    for rel in rels:
+        target = project.joinpath(*rel.split('/'))
+        try:
+            inside = target.resolve().is_relative_to(project.resolve())
+        except OSError:
+            inside = False
+        if inside and target.is_file():
+            found.append(rel)
+    return found
+
+
+def delete_odd_names(project, rels):
+    """The Delete of the skipped-names panel: removes those files from the project (files only, only inside the project). Returns the names removed."""
+    project, removed = clean_path(project), []
+    for rel in odd_names_on_disk(project, rels):
+        project.joinpath(*rel.split('/')).unlink()
+        removed.append(rel)
+    return removed
 
 
 # ---- the drop guard: a dropped build must be an update of THIS project (no mixing of projects) ----------------------------------------
@@ -671,7 +791,63 @@ def write_snapshot(project, plan, zip_path, before):
         zf.writestr('manifest.json', json.dumps({
             'zip': Path(zip_path).name, 'version_before': before, 'version_after': plan['version'],
             'saved': now().isoformat(timespec='seconds'), 'replaced': replaced, 'created': created}, indent=2) + '\n')
+    prune_snapshots(project)
     return name
+
+
+SNAPSHOT_KEEP = 5                                               # Z 2.20.5 (Luis): the undo folder keeps the newest snapshots, nothing more (Z 2.20.24, Luis: five, the same as the zip folder)
+
+
+def prune_snapshots(project, keep=SNAPSHOT_KEEP):
+    """The undo folder keeps only the newest `keep` snapshots (the oldest are deleted, so Revert can reach back ten steps). Returns the names removed."""
+    folder = snapshot_dir(project)
+    found = sorted((p for p in folder.glob('*.zip') if SNAPSHOT_NAME.match(p.name)), key=lambda p: p.name, reverse=True) if folder.is_dir() else []
+    gone = found[keep:]
+    for old in gone:
+        old.unlink()
+    return [old.name for old in gone]
+
+
+ZIP_KEEP = 5                                                   # Z 2.20.24 (Luis, an approved exception: Zygote deletes these by itself): the zip folder keeps the newest five ZIPs, the revert history the newest five snapshots
+
+
+def prune_zips(project, keep=ZIP_KEEP):
+    """The ZIPs that sit loose in the zip folder (not its undo, edits or deploy_old folders) are kept newest five; the older ones are deleted. The age is the time the file was written (a ZIP carries no
+    other date that is the same for every kind of ZIP). Returns the names removed."""
+    folder = zip_folder(project)
+    found = sorted((p for p in folder.glob('*.zip') if p.is_file()), key=lambda p: (p.stat().st_mtime, p.name), reverse=True) if folder.is_dir() else []
+    gone = found[keep:]
+    for old in gone:
+        old.unlink()
+    return [old.name for old in gone]
+
+
+REVERT_LABEL = 'git revert of '
+
+
+def write_file_snapshot(project, rel):
+    """Z 2.20.5 (Luis): ONE file saved into the undo folder before a Git revert, in the same shape as a drop snapshot, so Revert and Undo revert restore it with the one restore path. Returns the name."""
+    project = Path(project)
+    target = project.joinpath(*rel.split('/'))
+    if not target.is_file():
+        raise ZygoteError(f'{rel} is not a file in the project: nothing to save before the revert.')
+    name = next_snapshot_name(project)
+    snapshot_dir(project).mkdir(parents=True, exist_ok=True)
+    version = read_version(project)
+    with zipfile.ZipFile(snapshot_dir(project) / name, 'w', zipfile.ZIP_DEFLATED) as zf:
+        zf.write(target, 'files/' + rel)
+        zf.writestr('manifest.json', json.dumps({'zip': REVERT_LABEL + rel, 'version_before': version, 'version_after': version,
+                                                 'saved': now().isoformat(timespec='seconds'), 'replaced': [rel], 'created': []}, indent=2) + '\n')
+    prune_snapshots(project)
+    return name
+
+
+def newest_revert_snapshot(project):
+    """The name of the newest snapshot a Git revert made (the one Undo revert restores), or ''."""
+    for manifest in list_snapshots(project):
+        if manifest['zip'].startswith(REVERT_LABEL):
+            return manifest['name']
+    return ''
 
 
 def read_snapshot(path):
@@ -921,7 +1097,8 @@ def install_zip(zip_path, project, allow=None):
     kept = kept + [one['rel'] for one in asked if one['rel'] not in allowed]
     fingerprints = zip_fingerprints(zip_path, plan)
     everything = plan['write']
-    plan = dict(plan, write=writable + [(m, r) for m, r in everything if r in overridden])
+    settings_member = next((m for m, r in everything if r == SETTINGS_REL), None)             # Z 2.19.126.89: the settings file is MERGED, never written over
+    plan = dict(plan, write=[(m, r) for m, r in writable + [(m, r) for m, r in everything if r in overridden] if r != SETTINGS_REL])
     locked = locked_files(project, plan)
     if locked:
         raise LockedFiles('These files are in use (or read-only) and cannot be replaced:\n  ' + '\n  '.join(locked) +
@@ -944,13 +1121,92 @@ def install_zip(zip_path, project, allow=None):
         revert_project(project, snapshot)
         raise ZygoteError(f'Windows refused to write {error.filename or "a file"} ({error.strerror or error}). '
                           'Everything was put back as it was. Close whatever uses that file, then drop the ZIP again.') from error
+    pulled_settings = {'filled': [], 'conflicts': []}
+    if settings_member is not None:
+        with zipfile.ZipFile(zip_path) as zf:
+            try:
+                incoming = json.loads(zf.read(settings_member).decode('utf-8'))
+            except ValueError as error:
+                raise ZygoteError(f'{SETTINGS_REL} in the ZIP is not readable ({error}). The settings were not touched.') from error
+        if isinstance(incoming, dict):
+            pulled_settings = merge_pulled_settings(project, incoming)
     state = load_state(project)                          # what this drop delivered, for the next one (all files: a file locked later already has its fingerprint)
     state[RECEIVED_KEY] = dict(state.get(RECEIVED_KEY, {}), **fingerprints)
     save_state(project, state)
     own_code = own_code_changed(project, changed)
-    return {'before': before, 'after': read_version(project), 'written': len(plan['write']), 'skipped': plan['skipped'],
+    return {'settings': pulled_settings, 'before': before, 'after': read_version(project), 'written': len(plan['write']), 'skipped': plan['skipped'],
             'restart_needed': own_code, 'snapshot': snapshot, 'files': [rel for _member, rel in plan['write']], 'kept': kept, 'overridden': overridden,
-            'core_kept': core_note}
+            'core_kept': core_note, 'odd': plan.get('odd', [])}
+
+
+SETTINGS_REL = '.zygote/config/project.json'
+SETTINGS_SEEN = 'settings_seen'                                  # this computer's record of the settings the last pulled ZIP held (not travelling)
+
+
+def settings_leaves(data, path=()):
+    """{path tuple: value} of every leaf of a settings dict (lists and scalars are leaves)."""
+    found = {}
+    for key, value in data.items():
+        if isinstance(value, dict) and value:
+            found.update(settings_leaves(value, path + (key,)))
+        else:
+            found[path + (key,)] = value
+    return found
+
+
+def settings_put(data, path, value):
+    node = data
+    for key in path[:-1]:
+        node = node.setdefault(key, {})
+        if not isinstance(node, dict):
+            raise ZygoteError(f'The project settings hold a value where a group of settings is expected: {"/".join(path)}.')
+    node[path[-1]] = value
+
+
+def settings_panel(path):
+    """The panel a setting is shown in, from app/data/pull_settings.json (data, not code); an unknown group says Project settings."""
+    try:
+        panels = json.loads((Path(__file__).resolve().parents[1] / 'data' / 'pull_settings.json').read_text(encoding='utf-8'))['panels']
+    except (OSError, ValueError, KeyError) as error:
+        raise ZygoteError(f'app/data/pull_settings.json is missing or wrong ({error}). It names the panel of each project setting.') from error
+    top = path[0]
+    if top == 'run' and len(path) > 1:
+        return panels['run'].format(mode=path[1].capitalize())
+    return panels.get(top, 'Project settings')
+
+
+def merge_pulled_settings(project, incoming):
+    """Z 2.19.126.89 (Luis): a pulled ZIP never overwrites Project settings. For every setting the project keeps (PROJECT_KEYS), leaf by leaf:
+    the ZIP's value is empty or the same -> nothing; THIS project's value is empty -> filled in at once (a toast says so); this project has a value and the ZIP's differs ->
+    NOT changed: it is a conflict the person is asked about (Agree / Disagree), unless the ZIP's value is the one the last pull already held (the chatbot did not change it).
+    Returns {'filled': [(path, value)], 'conflicts': [(path, mine, theirs)]}."""
+    state = load_state(project)
+    seen = settings_leaves(state.get(SETTINGS_SEEN, {}))
+    mine = settings_leaves({key: state[key] for key in PROJECT_KEYS if key in state})
+    filled, conflicts = [], []
+    for path, theirs in settings_leaves({key: incoming[key] for key in PROJECT_KEYS if key in incoming}).items():
+        if theirs in ('', None, [], {}) or mine.get(path) == theirs:
+            continue
+        if mine.get(path) in ('', None, [], {}):
+            settings_put(state, path, theirs)
+            filled.append((path, theirs))
+        elif seen.get(path) != theirs:
+            conflicts.append((path, mine[path], theirs))
+    state[SETTINGS_SEEN] = {key: incoming[key] for key in PROJECT_KEYS if key in incoming}
+    save_state(project, state)
+    return {'filled': filled, 'conflicts': conflicts}
+
+
+def apply_settings_conflicts(project, conflicts):
+    """The person agreed: the ZIP's values replace this project's for the conflicts listed."""
+    state = load_state(project)
+    for path, _mine, theirs in conflicts:
+        settings_put(state, path, theirs)
+    save_state(project, state)
+
+
+def settings_line(path, value):
+    return f'{"/".join(path)} = {value!r}  ({settings_panel(path)})'
 
 
 def remove_empty_parents(project, target):
@@ -1031,6 +1287,9 @@ def made_zip_path(project, include_private=False, include_user=None, include_cre
 
 
 # ---- Z 2.19.46: the chatbot (Chatbot settings in Project settings; the Chatbot window) ----------------------------------------------------------------
+DOWNLOADS_NAME = 'downloads'
+
+
 def downloads_folder(project):
     """The project's visible downloads folder, next to zip: the files the chatbot gave that are not Zygote ZIPs wait here for the person to hand over. Blue (Zygote's own), never in a ZIP."""
     return Path(project) / 'downloads'
@@ -1199,6 +1458,126 @@ def adopt_old_profile(project, url):
         old.rename(new)
         return True
     return False
+
+
+PROFILE_PART = 'profile'                        # Z 2.20.17: the part of a company's folder that holds the sign-in (cookies); the cache next to it is never copied
+SHARE_KEY = 'share_logins'                      # Z 2.20.17: the computer's own record (never in the project that travels): the chat addresses whose login waits to be stored in Zygote
+
+
+CLEAR_CACHE_KEY = 'clear_chatbot_cache_on_exit'
+
+
+def chatbot_cache_folders(project):
+    """Z 2.20.20 (Luis): every chatbot CACHE folder of a project: `cache` next to the `profile` of each .zygote/user/<company>_profile (and .zygote/user/unsupported/...) that holds files. The
+    sign-in (Cookies, local storage: the `profile` folder) is never listed here."""
+    home = Path(project) / DOT / 'user'
+    found = []
+    for base in (home, home / UNSUPPORTED_FOLDER):
+        if base.is_dir():
+            found += [one / 'cache' for one in sorted(base.glob('*_profile')) if (one / 'cache').is_dir() and any((one / 'cache').iterdir())]
+    return found
+
+
+def clear_chatbot_cache(project):
+    """Delete the cache folders of chatbot_cache_folders (only the cache, never the sign-in). Returns the number of folders cleared. A file that is held open stops it LOUDLY with one sentence
+    that names it; what was already cleared stays cleared (a cache refills by itself)."""
+    cleared = 0
+    for folder in chatbot_cache_folders(project):
+        try:
+            shutil.rmtree(folder)
+        except OSError as error:
+            raise ZygoteError(f'The chatbot cache could not be cleared: {error.filename or folder} ({error.strerror or error}). A window that is open holds it: close it and clear again.') from error
+        cleared += 1
+    return cleared
+
+
+def stored_profile(url):
+    """Zygote's own stored sign-in of this company (the installed Zygote's .zygote/user/<company>_profile/profile) when it holds files, else None. Z 2.20.17 (Luis): a project picks it up silently."""
+    folder = profile_folder(ZYGOTE_ROOT, url) / PROFILE_PART
+    return folder if folder.is_dir() and any(folder.iterdir()) else None
+
+
+def copy_profile(source, destination):
+    """Copy a whole sign-in folder, Cookies included, or nothing: it is copied into a staging folder beside the target and renamed into place, so a failure (a file a running
+    window holds open) leaves NO partial copy and says so in ONE sentence. `destination` must not exist yet. Z 2.20.17 (Luis: a partial copy looks right and does not work)."""
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f'{destination.name}.new.', dir=destination.parent))
+    try:
+        shutil.copytree(source, staging, dirs_exist_ok=True)
+        staging.rename(destination)
+    except (shutil.Error, OSError) as error:
+        shutil.rmtree(staging, ignore_errors=True)
+        failures = error.args[0] if isinstance(error, shutil.Error) and error.args and isinstance(error.args[0], list) else []
+        first = f'{failures[0][0]} ({failures[0][2]})' if failures else str(error)
+        raise ZygoteError(f'The login could not be copied, nothing was copied: {first}. A window that is open holds that file: close the Zygote window that uses it and try again.') from error
+    shutil.rmtree(staging, ignore_errors=True)
+
+
+def carry_in_profile(project, url):
+    """A chatbot is picked in a project that has no sign-in of that company yet: Zygote's stored sign-in is copied in whole (the cache never), so the chat opens signed in. A project that
+    already has files there is never touched. Returns the sentence for the Log, or '' when nothing was copied. Z 2.20.17 (Luis: "this does it automatically")."""
+    project = clean_path(project)
+    if project == ZYGOTE_ROOT:
+        return ''
+    source = stored_profile(url)
+    destination = profile_folder(project, url) / PROFILE_PART
+    if source is None or (destination.is_dir() and any(destination.iterdir())):
+        return ''
+    if destination.is_dir():
+        destination.rmdir()
+    copy_profile(source, destination)
+    return f'{chatbot_name(url)}: the login stored in Zygote was copied into this project (no cache).'
+
+
+def share_requests(project):
+    """The chat addresses of this project whose login is to be stored in Zygote (this computer's record)."""
+    found = load_state(project).get(SHARE_KEY, [])
+    return [str(one) for one in found] if isinstance(found, list) else []
+
+
+def request_share(project, url, on=True):
+    """Remember (or forget) that the login of this chatbot is to be stored in Zygote the next time the project opens. One entry per company."""
+    state = load_state(project)
+    key = company_key(url)
+    kept = [one for one in share_requests(project) if company_key(one) != key]
+    state[SHARE_KEY] = kept + [clean_chatbot_url(url)] if on else kept
+    save_state(project, state)
+
+
+def share_login(project, url):
+    """Copy this project's sign-in of the company into Zygote's own store, whole, when Zygote has none of that company yet. Returns 'stored', 'there' (Zygote already has one: never replaced)
+    or 'none' (the project has no sign-in files yet, so there is nothing to store)."""
+    source = profile_folder(project, url) / PROFILE_PART
+    destination = profile_folder(ZYGOTE_ROOT, url) / PROFILE_PART
+    if destination.is_dir() and any(destination.iterdir()):
+        return 'there'
+    if not (source.is_dir() and any(source.iterdir())):
+        return 'none'
+    if destination.is_dir():
+        destination.rmdir()
+    copy_profile(source, destination)
+    return 'stored'
+
+
+def share_pending_logins(project):
+    """The project opens, before any chat page holds its files: every login that was asked to be stored in Zygote is stored now. Returns the lines for the Log. A login that cannot be
+    copied stays asked (and says why); one with no sign-in yet stays asked, silently (it was never logged in to). Z 2.20.17 (Luis: the question is the tick, the copy needs nothing open)."""
+    lines = []
+    project = clean_path(project)
+    if project == ZYGOTE_ROOT:
+        return lines
+    for url in share_requests(project):
+        try:
+            result = share_login(project, url)
+        except ZygoteError as error:
+            lines.append(f'ERROR: {chatbot_name(url)}: {error}')
+            continue
+        if result == 'stored':
+            lines.append(f'{chatbot_name(url)}: the login was stored in Zygote; other projects open it signed in.')
+        if result != 'none':
+            request_share(project, url, on=False)
+    return lines
 
 
 def chat_address(project, helper=None):
@@ -1820,9 +2199,6 @@ def set_zip_allowed(project, site, on):
 
 
 CHAT_CLUES_FILE = Path(__file__).resolve().parents[1] / 'data' / 'chat_clues.json'
-SPEECH_MODEL_DIR = ZYGOTE_ROOT / '.zygote' / 'models' / 'vosk-small-en-us'      # Z 2.19.86: the listener's speech model (about 40 MB), put here once by Setup; never in a project ZIP or a core update (NEVER_ZIPPED)
-SPEECH_MODEL_URL = 'https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip'
-VOICE_COMMANDS_FILE = Path(__file__).resolve().parents[1] / 'data' / 'voice_commands.json'      # the words of the mic button's commands (Z 2.19.64)
 
 
 CHATBOTS_FILE = Path(__file__).resolve().parents[1] / 'data' / 'chatbots.json'
@@ -1903,7 +2279,7 @@ def chatbot_texts():
     hello / introduction / bootstrap as before; Z 2.19.80: cold / core / files / same / closing are the parts of the Send ZIP line (see send_words)."""
     try:
         data = json.loads(CHATBOT_TEXTS_FILE.read_text(encoding='utf-8'))
-        return {name: str(data[name]).strip() for name in ('hello', 'introduction', 'bootstrap', 'naming', 'naming_helper', 'envelope', 'cold', 'core', 'files', 'gone', 'pins', 'same', 'closing', 'play_word', 'no_box', 'not_signed_in', 'muted_label', 'muted_toast', 'unmuted_toast', 'never_sent', 'updated_ready', 'mute_unavailable', 'mute_failed', 'mic_muted_label', 'mic_muted_toast', 'mic_unmuted_toast', 'mic_mute_unavailable', 'mic_mute_failed', 'send_page_ask', 'send_page_empty', 'send_page_saved', 'send_page_line', 'send_page_label', 'box_busy', 'zip_not_project', 'helper_zip_kept', 'box_waiting', 'handoff_request_main', 'handoff_request_helper', 'handoff_guard_main', 'handoff_guard_helper', 'cancel_handoff', 'primary_guard', 'find_chat_label', 'allow_zip_label', 'allow_zip_tip', 'zip_not_taken_tip', 'zip_off_tip', 'zip_send_title', 'zip_send_ask', 'zip_send_once', 'zip_send_always', 'zip_send_cancel', 'zip_send_cancelled', 'zip_auto_title', 'zip_auto_ask', 'zip_auto_label', 'zip_get_title', 'zip_get_ask', 'zip_get_once', 'zip_get_always', 'zip_get_keep', 'zip_get_cancel', 'zip_get_kept', 'zip_auto_footer', 'general_title', 'page_lines_label', 'page_lines_tip', 'smart_label', 'smart_tip', 'helper_limit_note', 'send_page_go', 'send_page_download', 'send_page_cancel', 'send_page_downloaded', 'changed_files_lead', 'changed_files_total', 'core_needs_lead', 'core_held_line', 'core_mine_line', 'up_to_date', 'branch_kept', 'branch_replaced', 'push_request_line', 'helper_lead', 'return_rule_helper', 'send_code_letters', 'send_code_length', 'rebase_title', 'rebase_ask', 'rebase_start', 'rebase_cancel', 'rebase_cancelled', 'rebase_no_branch', 'rebase_pulling', 'rebase_merged', 'rebase_waiting_resolve', 'rebase_resolver_title', 'rebase_resolver_lead', 'rebase_resolver_file', 'rebase_resolver_main', 'rebase_resolver_branch', 'rebase_resolver_confirm', 'rebase_resolver_cancel', 'rebase_done', 'rebase_line', 'rebase_continue', 'rebase_resolve', 'rebase_abort', 'rebase_abort_ask', 'rebase_aborted', 'rebase_bubble_lead', 'rebase_bubble_stage', 'rebase_bubble_conflicts', 'rebase_bubble_hint', 'rebase_view_files', 'rebase_word_pull', 'rebase_word_merge', 'rebase_word_resolve', 'rebase_word_test', 'rebase_word_push', 'rebase_stage_pull', 'rebase_stage_merge', 'rebase_stage_resolve', 'rebase_stage_push', 'rebase_busy', 'rebase_resolver_all_main', 'rebase_resolver_conflicts', 'rebase_resolver_use_main', 'rebase_resolver_use_branch', 'rebase_resolver_contrib_main', 'rebase_resolver_contrib_branch', 'rebase_resolver_contributions', 'rebase_resolver_contrib_lead', 'rebase_resolver_from_main', 'rebase_resolver_from_branch', 'resolver_open_tip', 'rebase_resolver_all_branch', 'rebase_resolver_cluster', 'run_bar_title', 'run_bar_ready', 'run_bar_run', 'run_bar_stop', 'run_bar_log', 'run_bar_delete', 'run_bar_approve', 'run_bar_cleanup', 'run_bar_running', 'run_bar_ended', 'run_bar_stopped', 'run_bar_no_log', 'run_bar_log_line', 'run_bar_delete_ask', 'run_bar_deleted', 'run_bar_cleanup_ask', 'run_bar_cleanup_done', 'run_bar_started', 'rebase_stage_test', 'rebase_waiting_test', 'merge_release_line', 'merge_notes_title', 'merge_notes_branch_head', 'please_log_in', 'allow_state_on', 'allow_state_off', 'pull_nothing_toast', 'pull_nothing_base_toast', 'repair_note', 'push_ignored_sending', 'rebase_branch_unreadable', 'new_project_introduction', 'existing_code_line', 'core_wait_toast', 'send_cancelled', 'cancel_send_menu', 'pull_click_toast', 'resend_title', 'resend_ask', 'resend_yes', 'resend_no', 'again', 'return_rule', 'helper_get_tip', 'helper_send_tip', 'grey_push_title', 'grey_push_ask_helper', 'grey_push_ask_main', 'grey_pull_title', 'grey_pull_ask_helper', 'grey_pull_ask_main', 'grey_ok', 'grey_cancel', 'flavor_ask_label', 'flavor_introduce_label', 'ask_callout', 'ask_line', 'pull_ask_line', 'quiet_note', 'push_note', 'push_again_note', 'push_again_toast', 'push_card_reason', 'restart_title', 'restart_required', 'restart_button', 'reply_marker', 'reply_none_phrase', 'reply_pull_phrase', 'reply_none_toast', 'reply_pull_line', 'companies_title', 'companies_note', 'company_zip_label', 'company_mic_label', 'company_send_label', 'company_send_tip', 'auto_install_label', 'auto_install_tip', 'company_zip_none_tip', 'rebase_recorded', 'rebase_nothing_changed', 'reset_menu', 'reset_title', 'reset_ask', 'reset_item_request', 'reset_item_files', 'reset_item_record', 'reset_nothing', 'reset_done', 'reset_cancel', 'run_bar_view', 'run_bar_open', 'run_bar_run_tip', 'run_bar_stop_tip', 'run_bar_divider', 'run_bar_approve_ask', 'run_bar_approve_yes', 'run_bar_approve_no', 'run_bar_clear_ask', 'run_bar_clear_yes', 'run_bar_clear_no', 'run_bar_clear_stopped', 'run_failed_title', 'run_failed_text', 'run_bar_view_none', 'title_of_test', 'abort_quiet_label', 'run_bar_params_hint', 'run_bar_params_tip', 'run_bar_params_edit', 'run_bar_params_pick', 'run_bar_params_clear', 'run_bar_params_gone', 'run_bar_log_head_run', 'run_bar_log_head_crash', 'run_bar_log_head_zygote', 'run_bar_log_empty', 'run_bar_opened', 'changed_cluster_line', 'changed_cluster_words', 'rebase_resolver_file_cluster', 'rebase_declined', 'rebase_base_line', 'rebase_versions_line', 'rebase_branch_older', 'sent_copy_kept', 'last_sent_name', 'last_sent_moved', 'core_push_label', 'core_push_tip', 'core_push_bubble', 'core_push_versions', 'core_push_line', 'core_push_note', 'core_push_sent_line', 'core_rides_line', 'base_missing_callout', 'base_missing_tip', 'base_missing_reason', 'base_missing_push_callout', 'rebase_branch_stale', 'rebase_no_record', 'reset_helper_ask', 'reset_helper_done', 'pull_reset_line', 'pull_reset_line_plain', 'pull_reset_done', 'pull_reset_not_asked', 'pull_cancel_menu', 'pull_cancel_done', 'pull_reset_menu', 'push_blocked_tip', 'push_blocked_main_tip', 'push_blocked_main_bubble', 'pull_blocked_tip', 'cancelled_push_title', 'cancelled_push_ask', 'cancelled_push_yes', 'cancelled_push_no', 'cancelled_push_warning', 'pull_menu_reset_title', 'reset_item_declined', 'helper_branch_line', 'helper_main_line', 'helper_get_lead', 'helper_get_line', 'helper_changed_files_lead', 'helper_get_files_note', 'push_core_only_line', 'pull_grey_line', 'pull_grey_why_same', 'pull_grey_why_passed', 'pull_grey_why_nokey', 'log_runs_kept', 'merge_view_nothing', 'pull_request_line', 'merge_view_opened', 'run_bar_review_merge_tip', 'run_bar_review_merge', 'merge_view_go', 'merge_view_binary', 'merge_view_pick', 'merge_view_chose_branch', 'merge_view_chose_main', 'merge_view_head_conflicts', 'merge_view_head_main', 'merge_view_head_branch', 'merge_view_lead', 'merge_view_title', 'run_bar_approve_said_no', 'run_bar_approve_said_yes', 'pull_blocked_request_tip', 'pending_title', 'pending_build_ask', 'pending_pull_ask', 'pending_continue', 'pending_cancel', 'pending_what_push', 'pending_what_request', 'pending_what_pull')}
+        return {name: str(data[name]).strip() for name in ('hello', 'introduction', 'bootstrap', 'naming', 'naming_helper', 'envelope', 'cold', 'core', 'files', 'gone', 'pins', 'same', 'closing', 'play_word', 'no_box', 'not_signed_in', 'muted_label', 'muted_toast', 'unmuted_toast', 'never_sent', 'updated_ready', 'mute_unavailable', 'mute_failed', 'mic_muted_label', 'mic_muted_toast', 'mic_unmuted_toast', 'mic_mute_unavailable', 'mic_mute_failed', 'send_page_ask', 'send_page_empty', 'send_page_saved', 'send_page_line', 'send_page_label', 'box_busy', 'zip_not_project', 'helper_zip_kept', 'box_waiting', 'handoff_request_main', 'handoff_request_helper', 'handoff_guard_main', 'handoff_guard_helper', 'cancel_handoff', 'primary_guard', 'find_chat_label', 'allow_zip_label', 'allow_zip_tip', 'zip_not_taken_tip', 'zip_off_tip', 'zip_send_title', 'zip_send_ask', 'zip_send_once', 'zip_send_always', 'zip_send_cancel', 'zip_send_cancelled', 'zip_auto_title', 'zip_auto_ask', 'zip_auto_label', 'zip_get_title', 'zip_get_ask', 'zip_get_once', 'zip_get_always', 'zip_get_keep', 'zip_get_cancel', 'zip_get_kept', 'zip_auto_footer', 'general_title', 'page_lines_label', 'page_lines_tip', 'smart_label', 'smart_tip', 'helper_limit_note', 'send_page_go', 'send_page_download', 'send_page_cancel', 'send_page_downloaded', 'changed_files_lead', 'changed_files_total', 'core_needs_lead', 'core_held_line', 'core_mine_line', 'up_to_date', 'branch_kept', 'branch_replaced', 'push_request_line', 'helper_lead', 'return_rule_helper', 'send_code_letters', 'send_code_length', 'rebase_title', 'rebase_ask', 'rebase_start', 'rebase_cancel', 'rebase_cancelled', 'rebase_no_branch', 'rebase_pulling', 'rebase_merged', 'rebase_waiting_resolve', 'rebase_resolver_title', 'rebase_resolver_lead', 'rebase_resolver_file', 'rebase_resolver_main', 'rebase_resolver_branch', 'rebase_resolver_confirm', 'rebase_resolver_cancel', 'rebase_done', 'rebase_line', 'rebase_continue', 'rebase_resolve', 'rebase_abort', 'rebase_abort_ask', 'rebase_aborted', 'rebase_bubble_lead', 'rebase_bubble_stage', 'rebase_bubble_conflicts', 'rebase_bubble_hint', 'rebase_view_files', 'rebase_word_pull', 'rebase_word_merge', 'rebase_word_resolve', 'rebase_word_test', 'rebase_word_push', 'rebase_stage_pull', 'rebase_stage_merge', 'rebase_stage_resolve', 'rebase_stage_push', 'rebase_busy', 'rebase_resolver_all_main', 'rebase_resolver_conflicts', 'rebase_resolver_use_main', 'rebase_resolver_use_branch', 'rebase_resolver_contrib_main', 'rebase_resolver_contrib_branch', 'rebase_resolver_contributions', 'rebase_resolver_contrib_lead', 'rebase_resolver_from_main', 'rebase_resolver_from_branch', 'resolver_open_tip', 'rebase_resolver_all_branch', 'rebase_resolver_cluster', 'run_bar_title', 'run_bar_ready', 'run_bar_run', 'run_bar_stop', 'run_bar_log', 'run_bar_delete', 'run_bar_approve', 'run_bar_cleanup', 'run_bar_running', 'run_bar_ended', 'run_bar_stopped', 'run_bar_no_log', 'run_bar_log_line', 'run_bar_delete_ask', 'run_bar_deleted', 'run_bar_cleanup_ask', 'run_bar_cleanup_done', 'run_bar_started', 'rebase_stage_test', 'rebase_waiting_test', 'merge_release_line', 'merge_notes_title', 'merge_notes_branch_head', 'please_log_in', 'allow_state_on', 'allow_state_off', 'pull_nothing_toast', 'pull_nothing_base_toast', 'repair_note', 'push_ignored_sending', 'rebase_branch_unreadable', 'new_project_introduction', 'languages_offered_line', 'existing_code_line', 'core_wait_toast', 'send_cancelled', 'cancel_send_menu', 'pull_click_toast', 'resend_title', 'resend_ask', 'resend_yes', 'resend_no', 'again', 'return_rule', 'helper_get_tip', 'helper_send_tip', 'grey_push_title', 'grey_push_ask_helper', 'grey_push_ask_main', 'grey_pull_title', 'grey_pull_ask_helper', 'grey_pull_ask_main', 'grey_ok', 'grey_cancel', 'flavor_ask_label', 'flavor_introduce_label', 'sign_in_first_label', 'ask_callout', 'ask_line', 'pull_ask_line', 'quiet_note', 'push_note', 'push_again_note', 'push_again_toast', 'push_card_reason', 'restart_title', 'restart_required', 'restart_button', 'reply_marker', 'reply_none_phrase', 'reply_pull_phrase', 'reply_none_toast', 'reply_pull_line', 'companies_title', 'companies_note', 'company_zip_label', 'company_mic_label', 'company_send_label', 'company_send_tip', 'auto_install_label', 'auto_install_tip', 'company_zip_none_tip', 'rebase_recorded', 'rebase_nothing_changed', 'reset_menu', 'reset_title', 'reset_ask', 'reset_item_request', 'reset_item_files', 'reset_item_record', 'reset_nothing', 'reset_done', 'reset_cancel', 'run_bar_view', 'run_bar_open', 'run_bar_run_tip', 'run_bar_stop_tip', 'run_bar_divider', 'run_bar_approve_ask', 'run_bar_approve_yes', 'run_bar_approve_no', 'run_bar_clear_ask', 'run_bar_clear_yes', 'run_bar_clear_no', 'run_bar_clear_stopped', 'run_failed_title', 'run_failed_text', 'run_bar_view_none', 'title_of_test', 'abort_quiet_label', 'run_bar_params_hint', 'run_bar_params_tip', 'run_bar_params_edit', 'run_bar_params_pick', 'run_bar_params_clear', 'run_bar_params_gone', 'run_bar_log_head_run', 'run_bar_log_head_crash', 'run_bar_log_head_zygote', 'run_bar_log_empty', 'run_bar_opened', 'changed_cluster_line', 'changed_cluster_words', 'rebase_resolver_file_cluster', 'rebase_declined', 'rebase_base_line', 'rebase_versions_line', 'rebase_branch_older', 'sent_copy_kept', 'last_sent_name', 'last_sent_moved', 'core_push_label', 'core_push_tip', 'core_push_bubble', 'core_push_line', 'core_push_note', 'core_push_sent_line', 'core_rides_line', 'base_missing_callout', 'base_missing_tip', 'base_missing_reason', 'push_request_started', 'pull_looking', 'base_missing_push_callout', 'rebase_branch_stale', 'rebase_no_record', 'reset_helper_ask', 'reset_helper_done', 'pull_reset_line', 'pull_reset_line_plain', 'pull_reset_done', 'pull_reset_not_asked', 'pull_cancel_menu', 'pull_cancel_done', 'pull_reset_menu', 'push_blocked_tip', 'push_blocked_main_tip', 'push_blocked_main_bubble', 'pull_blocked_tip', 'cancelled_push_title', 'cancelled_push_ask', 'cancelled_push_yes', 'cancelled_push_no', 'cancelled_push_warning', 'pull_menu_reset_title', 'reset_item_declined', 'helper_branch_line', 'helper_main_line', 'helper_get_lead', 'helper_get_line', 'helper_changed_files_lead', 'helper_get_files_note', 'push_core_only_line', 'pull_grey_line', 'pull_grey_why_same', 'pull_grey_why_passed', 'pull_grey_why_nokey', 'log_runs_kept', 'merge_view_nothing', 'pull_request_line', 'merge_view_opened', 'run_bar_review_merge_tip', 'run_bar_review_merge', 'merge_view_go', 'merge_view_binary', 'merge_view_pick', 'merge_view_chose_branch', 'merge_view_chose_main', 'merge_view_head_conflicts', 'merge_view_head_main', 'merge_view_head_branch', 'merge_view_lead', 'merge_view_title', 'run_bar_approve_said_no', 'run_bar_approve_said_yes', 'pull_blocked_request_tip', 'pending_title', 'pending_build_ask', 'pending_pull_ask', 'pending_continue', 'pending_cancel', 'pending_what_push', 'pending_what_request', 'pending_what_pull')}
     except KeyError as error:                                    # Z 2.19.118: a word this program needs is not in the file: the program and its data are from different versions (a half-finished install)
         raise ZygoteError(f'The chatbot texts ({CHATBOT_TEXTS_FILE}) have no {error}: this program and its data file are from different versions. Drop the whole ZIP again.') from error
     except (OSError, ValueError, TypeError) as error:
@@ -2052,7 +2428,7 @@ def ui_texts():
     """The words of the main window's header (data/ui_texts.json). Unreadable or malformed: it says so, nothing is guessed."""
     try:
         data = json.loads(UI_TEXTS_FILE.read_text(encoding='utf-8'))
-        return {name: str(data[name]).strip() for name in ('run_test_label', 'run_test_tip', 'project_location', 'location_tick', 'location_tick_tip', 'location_grey', 'chat_link_label', 'core_label', 'core_copy_label', 'core_copy_tip', 'core_updated_splash', 'update_to_label', 'update_to_tip', 'no_runner_text', 'no_runner_button')}
+        return {name: str(data[name]).strip() for name in ('run_test_label', 'run_test_tip', 'project_location', 'location_tick', 'location_tick_tip', 'location_grey', 'chat_link_label', 'core_label', 'core_copy_label', 'core_copy_tip', 'core_updated_splash', 'project_icon_drop', 'no_runner_text', 'no_runner_button', 'new_project_header', 'new_project_drop_box', 'new_project_review_files', 'new_project_review_one', 'new_project_review_stem', 'new_project_stem_question', 'new_project_no_git', 'guide_welcome', 'guide_instruction', 'guide_pick', 'guide_sign_in', 'guide_introduce')}
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ZygoteError(f'The window texts cannot be read ({UI_TEXTS_FILE}): {error}') from error
 
@@ -2095,6 +2471,29 @@ def location_words(project, folder, absolute):
     parts = Path(relative).parts if str(relative) not in ('', '.') else ()
     shown = tuple(chat_label(project, chat_folder_code(parts[:at + 1])) if chat_folder_code(parts[:at + 1]) is not None else one for at, one in enumerate(parts))      # Z 2.19.126.51: a chat's folder reads as the chat's friendly name (no prefix, no code)
     return LOCATION_ARROW.join((LOCATION_ROOT,) + shown)
+
+
+def location_crumbs(project, folder, absolute):
+    """Z 2.20.10 (Luis): the Location line as ACTIVE words: a list of (text, folder or None, kind). kind: 'prefix' (what lies above the root, absolute only: plain), 'root' (the project's top folder, bold,
+    the title's colour, clickable), 'name' (a folder on the way down from root: clickable), 'arrow' (the separator). None = the line has no workbench place (the drives, a folder outside the project, no
+    project): the owner shows `location_words` as plain text."""
+    if folder in (None, '') or project is None:
+        return None
+    relative = project_relative(project, folder)
+    if relative is None:
+        return None
+    parts = Path(relative).parts if str(relative) not in ('', '.') else ()
+    crumbs = []
+    if absolute:
+        above = str(Path(project).parent)
+        crumbs.append((above if above.endswith(os.sep) else above + os.sep, None, 'prefix'))
+    crumbs.append((Path(project).name if absolute else LOCATION_ROOT, Path(project), 'root'))
+    for at, one in enumerate(parts):
+        code = chat_folder_code(parts[:at + 1])
+        shown = one if absolute or code is None else chat_label(project, code)
+        crumbs.append((os.sep if absolute else LOCATION_ARROW, None, 'arrow'))                  # absolute: the real path's own separators, so the words read as the whole path
+        crumbs.append((shown, Path(project).joinpath(*parts[:at + 1]), 'name'))
+    return crumbs
 
 
 def chatbot_follow(project):
@@ -2212,8 +2611,14 @@ def set_last_zip(project, path):
 
 # ---- Z 2.19.80: what the chat holds (this computer's record) and how far behind it is ------------------------------------------------------------------
 CHAT_KEY = 'chat'
+CORE_OWNED = (".zygote/core", ".zygote/commands")      # Z 2.20.9 (Luis): what a CORE update writes is the core's, never a change of the project's files (update_core rewrites .zygote/commands with the core): it can never light a push request
 CHAT_LEAVES_OUT = ("app_tree/notes/PROJECT_HISTORY.json", ".zygote/config/project.json")      # Zygote writes these itself (history line, project settings): not a change the person made
 FILES_LISTED = 12
+
+
+def core_owned(rel):
+    """Z 2.20.9: True for a path the core owns (.zygote/core and what a core update writes beside it): compared by the core's version, never as a project file."""
+    return any(under(rel, one) for one in CORE_OWNED)
 
 
 def stat_fingerprints(project, with_hash=False):
@@ -2222,7 +2627,7 @@ def stat_fingerprints(project, with_hash=False):
     is not called changed (Z 2.19.91: the README that was identical)."""
     found = {}
     for path, name in package_files(project, False, False):
-        if under(name, CORE_REL) or name in CHAT_LEAVES_OUT:
+        if core_owned(name) or name in CHAT_LEAVES_OUT:
             continue
         try:
             info = path.stat()
@@ -2398,15 +2803,15 @@ def chat_behind(project, helper=None, address=None):
     if record is None:
         return {'cold': True, 'core': None, 'files': [], 'gone': [], 'base_missing': False}
     mine = core_version(project)
-    held = {name: one for name, one in record.get('files', {}).items() if not never_zipped(name)}      # Z 2.19.126.44: a file a ZIP never carries (the chatbot clues, old or new) is never 'deleted' because an older record listed it
+    held = {name: one for name, one in record.get('files', {}).items() if not never_zipped(name) and not core_owned(name)}      # Z 2.19.126.44: a file a ZIP never carries (the chatbot clues, old or new) is never 'deleted' because an older record listed it
     now = stat_fingerprints(project)
     changed = sorted(name for name in now if not same_file(held.get(name), now.get(name), Path(project) / name))
     gone = sorted(name for name in held if name not in now)
     copy = last_sent(project, helper)
     if not copy.present():
-        return {'cold': False, 'core': None, 'files': changed, 'gone': gone, 'base_missing': True}
+        return {'cold': False, 'core': None, 'files': changed, 'gone': gone, 'base_missing': True, 'added': [name for name in changed if name not in held]}
     chat_core = copy.core_version()
-    return {'cold': False, 'core': (chat_core, mine) if is_newer_core(chat_core, mine) else None, 'files': changed, 'gone': gone, 'base_missing': False}
+    return {'cold': False, 'core': (chat_core, mine) if is_newer_core(chat_core, mine) else None, 'files': changed, 'gone': gone, 'base_missing': False, 'added': [name for name in changed if name not in held]}      # Z 2.20.5 (Luis): 'added' = the part of 'files' the chat never held (the bubble names changed, added and deleted apart)
 
 
 def base_missing(project, helper=None, address=None):
@@ -2748,11 +3153,16 @@ def send_callout(behind, chatbot='this chatbot', helper=False, address=None, sta
     if behind['core'] and not helper:
         old, new = behind['core']
         lines = [texts['core_needs_lead'], '  ' + texts['core_held_line'].format(chatbot=chatbot, old=old or 'none'), '  ' + texts['core_mine_line'].format(new=new), SEND_CORE_FIRST if (behind['files'] or gone) else texts['push_core_only_line']]      # Z 2.19.126.28: core only (no project file changed) says so
-    shown = ChangedFiles(behind['files'], in_release_cluster, not helper)            # Z 2.19.126.30: a helper's Push request names real files only: the release cluster is rebuilt by the merge
-    if behind['files'] and (shown.real or shown.cluster):
+    added_names = set(behind.get('added') or [])
+    shown = ChangedFiles([one for one in behind['files'] if one not in added_names], in_release_cluster, not helper)            # Z 2.19.126.30: a helper's Push request names real files only: the release cluster is rebuilt by the merge
+    fresh = ChangedFiles([one for one in behind['files'] if one in added_names], in_release_cluster, not helper)                # Z 2.20.5 (Luis): changed, added and deleted files are listed apart, each with its label
+    if shown.any():
         lines.append(texts['changed_files_lead'])
         lines.extend(shown.bubble_lines(names_lines, texts['changed_cluster_line']))
         lines.append(texts['changed_files_total'].format(count=shown.total()))
+    if fresh.any():
+        lines.append(f"{fresh.total()} file{'' if fresh.total() == 1 else 's'} added:")
+        lines.extend(fresh.bubble_lines(names_lines, texts['changed_cluster_line']))
     if gone:
         count = len(gone)
         lines.append(f"{count} file{'' if count == 1 else 's'} deleted:")
@@ -2828,11 +3238,20 @@ def private_choice(include_private, include_user, include_credentials):
     return (include_private if include_user is None else include_user), (include_private if include_credentials is None else include_credentials)
 
 
+def dead_chat_folders(project):
+    """Z 2.19.126.69: the folders under app_tree/chatbots of a chat that is not alive (not Main, not a saved helper). They never ride in a ZIP: a chat's folder travels only while the chat is attached."""
+    top = Path(project) / 'app_tree' / 'chatbots'
+    if not top.is_dir():
+        return []
+    alive = {CHAT_PREFIX + MAIN_CHAT_ID} | {CHAT_PREFIX + one['id'] for one in helpers(project)}
+    return [f'app_tree/chatbots/{one.name}' for one in sorted(top.iterdir()) if one.is_dir() and one.name not in alive]
+
+
 def package_files(project, include_user, include_credentials, dest=None):
     """The files a ZIP of the project carries, as (path, name inside the ZIP): ONE selection for Make ZIP and for the check whether the last ZIP is stale. Skipped folders are
     never entered (env\\ alone holds thousands of files); the ZIP being written (dest), shortcuts and launchers at the root are left out."""
     project = Path(project)
-    skip = list(NEVER_ZIPPED) + ([] if include_user else ['.zygote/user']) + ([] if include_credentials else ['.zygote/credentials'])
+    skip = list(NEVER_ZIPPED) + dead_chat_folders(project) + ([] if include_user else ['.zygote/user']) + ([] if include_credentials else ['.zygote/credentials'])
     for folder, dirs, files in os.walk(project):
         here = Path(folder).relative_to(project).as_posix()
         prefix = '' if here == '.' else here + '/'
@@ -2859,10 +3278,12 @@ def make_zip(project, dest, include_private=False, include_user=None, include_cr
         for path, rel in package_files(project, include_user, include_credentials, dest):
             zf.write(path, (top + '/' if top else '') + rel)
             count += 1
-        carried = (top + '/' if top else '') + CORE_REL + '/app/assets/CREDITS.txt'      # Z 2.19.39: the credits go with the icons even when the project's core lacks them
-        if project.resolve() != ZYGOTE_ROOT and any(icons_dir(project).glob('*')) and carried not in zf.namelist() and CREDITS_FILE.is_file():
+        carried = (top + '/' if top else '') + ASSETS_CREDITS_REL      # Z 2.20.25.1 (Luis): the ONE credits file sits at the top of app_tree/assets and goes with any picture (an older project may lack it)
+        if project.resolve() != ZYGOTE_ROOT and any(one.is_dir() and any(one.glob('*')) for one in (icons_dir(project), png_dir(project), svg_dir(project))) and carried not in zf.namelist() and CREDITS_FILE.is_file():
             zf.write(CREDITS_FILE, carried)
             count += 1
+    if Path(dest).parent.resolve() == zip_folder(project).resolve():
+        prune_zips(project)                                    # Z 2.20.24 (Luis): the zip folder keeps the last five ZIPs
     return count
 
 
@@ -2897,6 +3318,8 @@ COLOR_SWITCH = '--color'                            # Z 2.19.126.7: the outer co
 TITLE_SWITCH = '--title'                            # Z 2.19.126.7: the name in the title of one run ("Dude's Zygote"); runtime only
 VERSION_SWITCH = '--version'                        # Z 2.19.126.7: the version in the title of one run (the helper-tagged one); runtime only
 LAUNCH = {'title': '', 'version': ''}               # what the command line said for this run (in memory; set by main.py)
+OPEN_SWITCH = '--open'                              # Z 2.20.8: open this project at once (never the launcher panel, even for Zygote's own folder)
+NEW_PROJECT_SWITCH = '--new-project'                # Z 2.20.8: a blank window whose first thing is the new-project panel (Project > New), never the launcher
 UPDATED_SWITCH = '--updated'                        # the command line message "this start follows an update"
 
 
@@ -2920,7 +3343,7 @@ def start_zygote(project, updated=False, chatbot=False):
     if not hasattr(subprocess, 'CREATE_NEW_CONSOLE'):
         raise ZygoteError('Starting a Zygote window needs Windows.')
     bat = str(run_bat_path())
-    switch = ([UPDATED_SWITCH] if updated else []) + ([CHATBOT_SWITCH] if chatbot else [])
+    switch = [OPEN_SWITCH] + ([UPDATED_SWITCH] if updated else []) + ([CHATBOT_SWITCH] if chatbot else [])
     if external_console(project):
         subprocess.Popen(['cmd.exe', '/k', bat, '--project', str(project)] + switch, creationflags=subprocess.CREATE_NEW_CONSOLE)
     else:
@@ -2938,20 +3361,27 @@ def start_blank_zygote():
     if not main.is_file():
         raise ZygoteError(f'Zygote cannot start another window: {main} is not there.')
     flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
-    subprocess.Popen([str(program), str(main)], cwd=str(ZYGOTE_ROOT), creationflags=flags, close_fds=True)
+    subprocess.Popen([str(program), str(main), NEW_PROJECT_SWITCH], cwd=str(ZYGOTE_ROOT), creationflags=flags, close_fds=True)
 
 
-ZIDE_SUFFIX = '_Zide'
+ZIDE_SUFFIX = '_ZIDE'                   # Z 2.20.9 (Luis): capital Z I D E, so Parser_MATLAB_ZIDE
+
+
+def new_project_place(origin):
+    """Z 2.20.11 (Luis): where a new project made from dropped items is offered. THE RULE: where the dropped item came from (`origin`, the folder it sits in), UNLESS that place is inside a Zygote project (the one
+    hosting the panel, or any other: a project is never made inside a project): then NEXT TO that project. The person can always change it in the panel. One rule for a drop on the panel, a drop on the
+    Zygote icon and a stem cell dragged out of a project's downloads."""
+    return new_project_base(origin)
 
 
 def dropped_project_place(folder):
-    """Z 2.19.126.53 (pin 1681): a folder dropped on the new-project panel. Returns (the folder it sits in = where the project is made, the project's name). The name is the folder's own; when that
-    name is taken there (it is the dropped folder itself) the project gets `_Zide` added, the pattern the launcher already uses (Parser CPP -> Parser CPP_Zide), so it can never land on the dropped folder.
-    Raises when the name with `_Zide` is taken too (the panel shows it and stays open). A file is refused."""
+    """A folder dropped on the new-project panel or the Zygote icon. Returns (where the project is made = new_project_place of the folder it sits in, the project's name). The name is the folder's own; when
+    that name is taken there (the folder itself, when it sits where the project goes) the project gets `_Zide` added, the pattern the launcher already uses (Parser CPP -> Parser CPP_Zide), so it can never land
+    on the dropped folder. Raises when the name with `_Zide` is taken too (the panel shows it and stays open). A file is refused."""
     folder = Path(folder)
     if not folder.is_dir():
         raise ZygoteError(f'{folder} is not a folder: drop a folder here.')
-    parent, name = folder.parent, folder.name
+    parent, name = new_project_place(folder.parent), folder.name
     if not (parent / name).exists():
         return parent, name
     name = name + ZIDE_SUFFIX
@@ -2960,27 +3390,117 @@ def dropped_project_place(folder):
     return parent, name
 
 
+STEMS_FOLDER = 'stems'
+
+
+def stem_entries():
+    """Z 2.20.14 (Luis): the stem cell ZIPs the launcher offers: [(absolute path, own)]. Zygote's own first (the `stems` folder at the top of this Zygote: own=True), then the ones in the `app_tree/stems` folder of
+    each recent project. Only files named *_STEM_CELL.zip; a folder that is not there is skipped (nothing is guessed)."""
+    found, seen = [], set()
+    folders = [(ZYGOTE_ROOT / STEMS_FOLDER, True)] + [(Path(one) / TREE / STEMS_FOLDER, False) for one in recent_projects()]
+    for folder, own in folders:
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.glob('*' + STEM_CELL_MARK + '.zip'), key=lambda one: one.name.lower()):
+            key = os.path.normcase(str(path))
+            if key not in seen and stem_cell_prefix(path) is not None:
+                seen.add(key)
+                found.append((str(path), own))
+    return found
+
+
+STEM_CELL_MARK = '_STEM_CELL'                                  # Z 2.20.11 (Luis): the postfix of a stem cell's name, in capitals: Parser_STEM_CELL.zip
+
+
+def stem_cell_prefix(path):
+    """Z 2.20.11 (Luis): a ZIP whose name ends in _STEM_CELL (capitals) is a STEM CELL, undifferentiated: returns what stands in front of it (Parser_STEM_CELL.zip -> "Parser_"), else None. The prefix is only a
+    suggestion for the project's name; the person completes or changes it."""
+    path = Path(path)
+    if path.suffix.lower() != '.zip' or not path.stem.endswith(STEM_CELL_MARK):
+        return None
+    return path.stem[:-len(STEM_CELL_MARK)] + '_' if path.stem[:-len(STEM_CELL_MARK)] else ''
+
+
+REVIEW_LIST_MAX = 1000                                          # how many dropped names the review list shows (the count says all of them)
+
+
+def dropped_listing(paths):
+    """Z 2.20.11 (Luis): what a drop holds as (the total file count, the names to show): a file is itself; a folder is every file under it (.git and __pycache__ left out, as hold_existing_code does), shown as
+    its path relative to the folder's parent. Only the first REVIEW_LIST_MAX names are kept."""
+    names, count = [], 0
+    for one in paths:
+        one = Path(one)
+        if one.is_file():
+            count += 1
+            if len(names) < REVIEW_LIST_MAX:
+                names.append(one.name)
+            continue
+        for base, dirs, files in os.walk(one):
+            dirs[:] = sorted(x for x in dirs if x not in ('.git', '__pycache__'))
+            for name in sorted(files):
+                count += 1
+                if len(names) < REVIEW_LIST_MAX:
+                    names.append((Path(base) / name).relative_to(one.parent).as_posix())
+    return count, names
+
+
 # ---- Z 2.19.126.54: setup folder and env folder for every project; the dropped code held as a ZIP -------------------------------------------
-EXISTING_CODE_REL = 'app_tree/notes/EXISTING_CODE.zip'
+PREEXISTING_REL = 'app_tree/PREEXISTING_FILES.zip'          # Z 2.20.2 (Luis): the files a project started with, zipped, at the top level of app_tree (not buried in notes); they may be code, pictures, diagrams
 ENV_README = ('# env\n\nThis project\'s OWN Python environment goes here (built by the project\'s setup, on this computer, never committed and never zipped).\n'
               'A project never installs into the environment of the computer it runs on: whatever it needs is installed in this folder.\n')
 
 
+LAUNCH_FILE = 'Launch_Project.py'                           # Z 2.20.12: the root launch file of a project (blue, never thrown away)
+
+
 def give_setup(project):
-    """The project gets the setup folder of this Zygote (app_tree/setup: setup.py and the per-system folders) where it has none; a file the project has is never replaced. Loud when this Zygote has none. Returns the count of files added."""
-    source = ZYGOTE_ROOT / TREE / 'setup'
+    """The project gets the setup folder of this Zygote (app_tree/OS_setup: setup.py and the per-system folders) where it has none; a file the project has is never replaced. Loud when this Zygote has none. Returns the count of files added."""
+    source = ZYGOTE_ROOT / TREE / 'OS_setup'
     if not source.is_dir():
         raise ZygoteError(f'This Zygote has no {source}: the setup folder is a required part of it. Deploy it again with Setup ticked in dependencies.json.')
-    target = clean_path(project) / TREE / 'setup'
+    target = clean_path(project) / TREE / 'OS_setup'
     added = 0
+    master = source / LAUNCH_FILE                              # Z 2.20.12 (Luis): the project's one launch file sits at its ROOT (never replaced where it is), the per-system launchers in app_tree/OS_setup
+    if master.is_file() and not (clean_path(project) / LAUNCH_FILE).exists():
+        shutil.copyfile(master, clean_path(project) / LAUNCH_FILE)
+        added += 1
     for item in sorted(source.rglob('*')):
-        if not item.is_file() or '__pycache__' in item.parts or item.suffix.lower() == '.pyc':
+        if not item.is_file() or '__pycache__' in item.parts or item.suffix.lower() == '.pyc' or item.name == LAUNCH_FILE:
             continue
         out = target / item.relative_to(source)
         if out.exists():
             continue
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(item, out)
+        added += 1
+    if master.is_file():                                       # Z 2.20.25.6 (Luis): the setup/ scripts run THIS stock copy, so it is Zygote's and follows every core update (the root launch file stays the person's, never replaced)
+        stock = target / LAUNCH_FILE
+        if not stock.is_file() or stock.read_bytes() != master.read_bytes():
+            stock.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(master, stock)
+            added += 1
+    return added + give_setup_scripts(project)
+
+
+PROJECT_SETUP_SOURCE = zpath(ZYGOTE_ROOT, 'assets', 'project_setup')      # Z 2.20.25.4: the three scripts every project carries at its root, in setup/ (they run the project's Launch_Project.py)
+
+
+def give_setup_scripts(project):
+    """Z 2.20.25.4 (Luis: every project MUST have a way to set itself up): the project's root setup/ folder gets Win11_setup.bat, Linux_setup.sh and MacOS_setup.command; Z 2.20.25.6: a copy that differs from
+    Zygote's is written again (they are Zygote's stock scripts, they run app_tree/OS_setup/Launch_Project.py). Loud when this Zygote has no scripts to give. Returns the count of files added."""
+    names = ('Win11_setup.bat', 'Linux_setup.sh', 'MacOS_setup.command')      # Z 2.20.25.6: stock files of Zygote, written again when they differ (they hold no choice of the person's)
+    missing = [name for name in names if not (PROJECT_SETUP_SOURCE / name).is_file()]
+    if missing:
+        raise ZygoteError(f'This Zygote cannot give a project its setup scripts: {", ".join(missing)} missing from {PROJECT_SETUP_SOURCE}.')
+    target = clean_path(project) / 'setup'
+    added = 0
+    for name in names:
+        if (target / name).is_file() and (target / name).read_bytes() == (PROJECT_SETUP_SOURCE / name).read_bytes():
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(PROJECT_SETUP_SOURCE / name, target / name)
+        if os.name != 'nt' and not name.endswith('.bat'):
+            (target / name).chmod(0o755)
         added += 1
     return added
 
@@ -2996,11 +3516,13 @@ def give_project_env(project):
 
 
 def hold_existing_code(project, folder):
-    """A folder dropped on the new-project panel: its files are zipped into the project (EXISTING_CODE.zip, in app_tree/notes) to be sent with the first ZIP. .git and __pycache__ are left out. Loud when the folder is not one or is empty. Returns the file count."""
+    """A folder dropped on the new-project panel: its files are zipped into the project (PREEXISTING_FILES.zip, at the top of app_tree) to be sent with the first ZIP. .git and __pycache__ are left out. Loud when the folder is not one or is empty. Returns the file count."""
+    if isinstance(folder, (list, tuple)):                      # Z 2.19.126.87: loose files dropped on the panel
+        return hold_loose_files(project, folder)
     folder = Path(folder)
     if not folder.is_dir():
         raise ZygoteError(f'{folder} is not a folder: the code to hold is a folder.')
-    out = clean_path(project) / EXISTING_CODE_REL
+    out = clean_path(project) / PREEXISTING_REL
     out.parent.mkdir(parents=True, exist_ok=True)
     count = 0
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zf:
@@ -3016,9 +3538,40 @@ def hold_existing_code(project, folder):
     return count
 
 
+def hold_loose_files(project, files):
+    """Z 2.19.126.87: files dropped one by one are zipped as PREEXISTING_FILES.zip like a folder (names only, no folders). Loud when one is not a file."""
+    out = clean_path(project) / PREEXISTING_REL
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for one in files:
+            path = Path(one)
+            if not path.is_file():
+                raise ZygoteError(f'{path} is not a file.')
+            zf.write(path, path.name)
+    return len(files)
+
+
+def dropped_files_place(files):
+    """Z 2.19.126.87 (Luis): loose files dropped on the new-project panel. Returns (where the project is made = new_project_place of the folder the first file sits in, a name from the FIRST file's own name
+    without its ending; a stem cell ZIP gives its prefix instead, Z 2.20.11); `_Zide` is added when that name is taken there). The person sees the name and may change it."""
+    first = Path(files[0])
+    if not first.is_file():
+        raise ZygoteError(f'{first} is not a file.')
+    parent = new_project_place(first.parent)
+    prefix = stem_cell_prefix(first)
+    if prefix is not None:
+        return parent, prefix                                   # undifferentiated: the panel asks for the rest of the name (it may be taken only once it is complete)
+    name = first.stem or first.name
+    if (parent / name).exists():
+        name += ZIDE_SUFFIX
+    if (parent / name).exists():
+        raise ZygoteError(f'{name} is taken too, next to the file you dropped. Type another project name.')
+    return parent, name
+
+
 def existing_code_words(project):
     """The words that go with the first ZIP of a project made from dropped code (empty when it was not)."""
-    if not (clean_path(project) / EXISTING_CODE_REL).is_file():
+    if not (clean_path(project) / PREEXISTING_REL).is_file():
         return ''
     return chatbot_texts()['existing_code_line']
 
@@ -3265,6 +3818,27 @@ def set_shell_tabs(project, shells):
     return True
 
 
+MCP_PANEL_KEY = 'mcp_panel'
+
+
+def mcp_panel_place(project):
+    """Z 2.19.126.71: where the MCP controls panel was left (the top left corner, screen pixels): (x, y), or None when it was never moved (it then opens under the Commit button). Kept on this computer."""
+    found = load_state(project).get(MCP_PANEL_KEY) if project else None
+    if isinstance(found, dict) and all(isinstance(found.get(key), int) and not isinstance(found.get(key), bool) for key in ('x', 'y')):
+        return found['x'], found['y']
+    return None
+
+
+def set_mcp_panel_place(project, x, y):
+    """Remember the place of the MCP controls panel. A project folder that is gone has nowhere to keep it: nothing is written."""
+    if not Path(project).is_dir() or mcp_panel_place(project) == (x, y):
+        return False
+    state = load_state(project)
+    state[MCP_PANEL_KEY] = {'x': int(x), 'y': int(y)}
+    save_state(project, state)
+    return True
+
+
 def run_mode(project):
     """Which set of run settings Run uses: 'debug' or 'runtime' (chosen with the Debug / Runtime buttons of Project settings, kept per project).
     This is NOT the external console box: the two are separate settings."""
@@ -3322,12 +3896,19 @@ def running_title():
     return f'Zygote {RUNNING_VERSION}' + (f' (disk has {tool_version()}: restart)' if restart_pending() else '')
 
 
+def restart_needed_for(project):
+    """Z 2.20.3 (Luis): the version a restart will bring, while the project is Zygote itself and the files on disk are newer than the code that runs; else ''. The title bar and the header say it in place of "version"."""
+    return tool_version() if restart_pending() and clean_path(project) == clean_path(ZYGOTE_ROOT) else ''
+
+
 def window_title(name, version, project):
     """The window title: the project, then the Zygote that RUNS this window (always the installed one: a project's core copy is a record that travels in ZIPs, it runs nothing),
     then, only while the project's core copy is another version, that copy's version and that the next restart updates it. Z 2.19.120: the title used to name the copy as if it ran."""
     if LAUNCH['title']:
         return f"{LAUNCH['title']} {LAUNCH['version']}".strip()
     is_zygote = clean_path(project) == clean_path(ZYGOTE_ROOT)
+    if restart_needed_for(project):
+        return f'{name}, restart needed for {restart_needed_for(project)} \u2014 Zygote {RUNNING_VERSION}'
     title = f'{name}, version {version or "?"} \u2014 Zygote {RUNNING_VERSION}'
     copy = None if is_zygote else core_version(project)
     if not is_zygote and copy != RUNNING_VERSION:
@@ -3541,6 +4122,449 @@ def save_command_tools(tools):
     return checked
 
 
+# ---- the commands folder (Z 2.19.126.61 as `tools`; renamed `commands` in Z 2.19.126.73): one small JSON file per command at the workbench level, beside app --------------
+COMMANDS_FOLDER = 'commands'                                  # Z 2.19.126.73: the folder was called `tools`; same files, same behavior, new name
+OLD_COMMANDS_FOLDER = 'tools'                                 # an old project that still has it gets it renamed once, said (rename_old_commands_folder)
+TOOL_FILE_KEYS = ('name', 'command', 'console', 'keep_open', 'input', 'optional', 'mcp', 'mcp_send_file', 'mcp_flags', 'mcp_chatbot_file')       # ONE pattern for every tool file; later builds add scope, exclude and project
+TOOL_INPUTS = ('none', 'file')
+
+
+def check_tool_file(data, source):
+    """One tool file as it is read: name and command are needed; every other key has a default (console and keep_open true; input none; optional, mcp, mcp_send_file and mcp_chatbot_file false; mcp_flags none). A key
+    that is not in the pattern, or a wrong kind of value, is refused with the file's name (nothing is guessed)."""
+    if not isinstance(data, dict):
+        raise ZygoteError(f'{source}: a command file is one JSON object.')
+    for key in data:
+        if key not in TOOL_FILE_KEYS:
+            raise ZygoteError(f'{source}: "{key}" is not a key of the command pattern ({", ".join(TOOL_FILE_KEYS)}).')
+    name, command = str(data.get('name', '')).strip() or Path(str(source)).stem, str(data.get('command', '')).strip()       # Z 2.19.126.93 (Luis): no display name in the file: the file's name is shown
+    if not name or not command:
+        raise ZygoteError(f'{source}: a command needs a "command" (its "name" is optional: the file name is shown without one).')
+    kind = data.get('input', 'none')
+    if kind not in TOOL_INPUTS:
+        raise ZygoteError(f'{source}: "input" is one of {", ".join(TOOL_INPUTS)}, not {kind!r}.')
+    tool = {'name': name, 'command': command, 'input': kind}
+    for key, default in (('console', True), ('keep_open', True), ('optional', False), ('mcp', False), ('mcp_send_file', False), ('mcp_chatbot_file', False)):
+        value = data.get(key, default)
+        if not isinstance(value, bool):
+            raise ZygoteError(f'{source}: "{key}" is true or false.')
+        tool[key] = value
+    flags = data.get('mcp_flags', [])
+    if not isinstance(flags, list) or not all(isinstance(one, str) and re.fullmatch(r'-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*', one) for one in flags):
+        raise ZygoteError(f'{source}: "mcp_flags" is a list of flags such as "--clipboard" (letters, numbers, - and _ only).')
+    tool['mcp_flags'] = flags                                  # the only flags the bridge may add to this tool's command (nothing else is accepted)
+    return tool
+
+
+TEMP_FOLDER = 'app_tree/temp'                                          # Z 2.19.126.66: the one folder of the workbench the bridge may write into (what a chatbot generates)
+TEMP_LIMIT = 200_000                                          # characters of one generated file
+
+
+def temp_rel(project):
+    """Z 2.20.24 (Luis): the temp folder of the project, relative to its top: app_tree/temp, or `temp` at the top for a project from before the move that still has one there (nothing moves by itself)."""
+    return 'temp' if (clean_path(project) / 'temp').is_dir() and not (clean_path(project) / TEMP_FOLDER).is_dir() else TEMP_FOLDER
+
+
+def chatbot_file_name(text):
+    """The name a chatbot gave a generated file, made plain: letters, numbers and underscores (a space or a dash becomes an underscore), one extension, never a path.
+    Nothing usable left: ZygoteError. (Luis, 2026-12-08: no spaces, no dashes, underscores between words.)"""
+    last = str(text or '').replace('\\', '/').split('/')[-1].strip()
+    stem, dot, extension = last.rpartition('.')
+    if not dot:
+        stem, extension = last, ''
+    stem = re.sub(r'_+', '_', re.sub(r'[^A-Za-z0-9_]', '_', stem)).strip('_')
+    extension = re.sub(r'[^A-Za-z0-9]', '', extension)
+    if not stem:
+        raise ZygoteError(f'The file name "{text}" has no letters or numbers to make a name from.')
+    return stem + ('.' + extension if extension else '')
+
+
+def free_temp_path(project, name):
+    """The path in the temp folder (made if needed) for a file of this name, cleaned as chatbot_file_name does; a name already there gets _2, _3 ... (nothing is overwritten)."""
+    folder = clean_path(project) / temp_rel(project)
+    folder.mkdir(parents=True, exist_ok=True)
+    clean = chatbot_file_name(name)
+    stem, dot, extension = clean.rpartition('.')
+    if not dot:
+        stem, extension = clean, ''
+    path, number = folder / clean, 1
+    while path.exists():
+        number += 1
+        path = folder / (f'{stem}_{number}' + ('.' + extension if extension else ''))
+    return path
+
+
+def write_temp_file(project, name, content):
+    """Write what a chatbot generated into the temp folder of the workbench under its cleaned name; a name already there gets _2, _3 ... (nothing is overwritten).
+    Returns the path written (relative to the project, with slashes)."""
+    content = str(content)
+    if len(content) > TEMP_LIMIT:
+        raise ZygoteError(f'A generated file is at most {TEMP_LIMIT} characters; this one has {len(content)}.')
+    path = free_temp_path(project, name)
+    path.write_text(content, encoding='utf-8')
+    return f'{temp_rel(project)}/{path.name}'
+
+
+TEMP_COPY_LIMIT = 5_000_000                                   # bytes of one downloaded file the bridge copies into temp
+
+
+def copy_to_temp(project, source):
+    """Z 2.19.126.71: a file the chat gave (downloaded into the chat's own downloads folder) is COPIED into the temp folder under its cleaned name (a number on a clash); the download stays where it is.
+    Returns the path of the copy relative to the project, with slashes."""
+    source = Path(source)
+    size = source.stat().st_size
+    if size > TEMP_COPY_LIMIT:
+        raise ZygoteError(f'{source.name} is {size} bytes; the bridge copies at most {TEMP_COPY_LIMIT} bytes into temp. It stays in the chat\'s downloads folder.')
+    path = free_temp_path(project, source.name)
+    path.write_bytes(source.read_bytes())
+    return f'{temp_rel(project)}/{path.name}'
+
+
+def rename_old_commands_folder(project):
+    """Z 2.19.126.73: a project that has the old `tools` folder (with command files in it) and no `commands` folder gets it renamed. Returns the line to say, or ''."""
+    project = clean_path(project)
+    old, new = project / OLD_COMMANDS_FOLDER, project / COMMANDS_FOLDER
+    if new.exists() or not old.is_dir() or not any(old.glob('*.json')):
+        return ''
+    old.rename(new)
+    return f'The folder {OLD_COMMANDS_FOLDER} was renamed {COMMANDS_FOLDER}.'
+
+
+def folder_tools(project):
+    """The commands folder of the project read now: [(file name, tool or None, problem or '')] sorted by file name. No folder: nothing. A file that cannot be read is listed with its problem
+    (the menu shows it, never hides it)."""
+    folder = clean_path(project) / COMMANDS_FOLDER
+    if not folder.is_dir():
+        return []
+    found = []
+    for path in sorted(folder.glob('*.json'), key=lambda one: one.name.lower()):
+        try:
+            found.append((path.name, check_tool_file(json.loads(path.read_text(encoding='utf-8')), f'{COMMANDS_FOLDER}/{path.name}'), ''))
+        except (OSError, ValueError, ZygoteError) as error:
+            found.append((path.name, None, str(error)))
+    return found
+
+
+# ---- Z 2.19.126.76: the Zygote commands (.zygote/commands, filled at the core pull) and the path tokens --------------------------------------------------------------
+ZYGOTE_COMMANDS_FOLDER = f'{DOT}/commands'                    # what Zygote's own workbench `commands` folder held at the last core pull (read-only in a project)
+ZYGOTE_PREFIX = 'Zygote '                                    # the menu words in front of every Zygote command
+TOKEN_DECLARED_FILE = 'tokens.json'                           # in app/data: the tokens Zygote defines, each with a default location relative to the project and a few words
+TOKEN_USER_FILE = 'tokens.json'                               # in .zygote/user: this project's own values (a core update never touches it)
+TOKEN_NAME = re.compile(r'<([a-z][a-z0-9_]*)>')              # Z 2.19.126.95 (Luis): token names are all lowercase (vflow_path); the run-time words below are filled when the command runs
+RUNTIME_WORDS = ('file', 'folder', 'selected_file', 'selected_folder', 'selected_line', 'selected_line_number', 'selected_text')
+
+
+def token_words_in(line):
+    """The names of the path tokens in a command line (the run-time words are not among them), each once."""
+    return [name for name in dict.fromkeys(TOKEN_NAME.findall(line)) if name not in RUNTIME_WORDS]
+
+
+def copy_zygote_commands(project):
+    """At the core pull: what Zygote's workbench `commands` folder holds now becomes the project's .zygote/commands, replacing the earlier set (no flag, no separate stock folder: to hold a
+    command back, take it out of Zygote's commands folder). Returns the number of files."""
+    project = clean_path(project)
+    target, source = project / DOT / 'commands', ZYGOTE_ROOT / COMMANDS_FOLDER
+    if target.exists():
+        shutil.rmtree(target)
+    files = sorted(source.glob('*.json')) if source.is_dir() else []
+    if files:
+        target.mkdir()
+        for path in files:
+            shutil.copyfile(path, target / path.name)
+    return len(files)
+
+
+def zygote_tools(project):
+    """The Zygote commands of this project read now, like folder_tools: [(file name, tool or None, problem)]. The name of each tool carries the prefix 'Zygote ' (menu words)."""
+    folder = clean_path(project) / DOT / 'commands'
+    if not folder.is_dir():
+        return []
+    found = []
+    for path in sorted(folder.glob('*.json'), key=lambda one: one.name.lower()):
+        try:
+            tool = check_tool_file(json.loads(path.read_text(encoding='utf-8')), f'{ZYGOTE_COMMANDS_FOLDER}/{path.name}')
+            tool['name'] = ZYGOTE_PREFIX + tool['name']
+            found.append((path.name, tool, ''))
+        except (OSError, ValueError, ZygoteError) as error:
+            found.append((path.name, None, str(error)))
+    return found
+
+
+def token_declared():
+    """The tokens Zygote defines: {name: {'default': relative path, 'about': words}}."""
+    return json.loads((ZYGOTE_ROOT / 'app' / 'data' / TOKEN_DECLARED_FILE).read_text(encoding='utf-8'))
+
+
+def token_user_values(project):
+    """This project's own token values from .zygote/user (empty when there are none)."""
+    path = clean_path(project) / DOT / 'user' / TOKEN_USER_FILE
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise ZygoteError(f'{DOT}/user/{TOKEN_USER_FILE} cannot be read ({error}).') from error
+    if not isinstance(data, dict):
+        raise ZygoteError(f'{DOT}/user/{TOKEN_USER_FILE} is one JSON object: token name and path.')
+    return {str(key): str(value) for key, value in data.items()}
+
+
+STANDARD_TOKENS = (                                           # Z 2.19.126.93: the tokens the program fills from what is in view (read-only rows in Command settings): (word, one line of what it does)
+    ('selected_file', 'The file selected in the folder view. With none selected a command that needs it says so (an optional one starts without it).'),
+    ('selected_folder', 'The folder selected in the folder view; with nothing selected, the project root.'),
+    ('selected_line', 'The line the cursor is on in a text view. Not filled yet: the text views do not feed it.'),
+    ('selected_line_number', 'The number of that line. Not filled yet.'),
+    ('selected_text', 'The text selected in a text view. Not filled yet.'),
+)
+STOCK_PATH_TOKENS = ('project_root', 'project_libs', 'project_commands', 'project_assets', 'project_downloads', 'zygote_root')   # Z 2.19.126.96 (Luis): always mean the same place; listed only when that folder exists
+
+
+def stock_token_paths(project):
+    """{name: folder} of the stock path tokens whose folder exists now (a plain exists test: no timer, no cache). The project's own: root, Libs, commands, assets (.zygote/assets, else app_tree/assets), downloads; and Zygote's folder."""
+    found = {}
+    if project is not None:
+        root = clean_path(project)
+        options = {'project_root': [root], 'project_libs': [root / 'Libs'], 'project_commands': [root / COMMANDS_FOLDER],
+                   'project_assets': [root / DOT / 'assets', root / 'app_tree' / 'assets'], 'project_downloads': [root / DOWNLOADS_NAME]}
+        for name, places in options.items():
+            here = next((one for one in places if one.is_dir()), None)
+            if here is not None:
+                found[name] = here
+    found['zygote_root'] = Path(ZYGOTE_ROOT)
+    return {name: found[name] for name in STOCK_PATH_TOKENS if name in found}
+
+
+def relative_when_zygote(project, text):
+    """Z 2.19.126.96 (Luis): when Zygote works on Zygote, an absolute path typed or pasted into a token box becomes a path relative to the project root (forward slashes). Anything else is returned as typed."""
+    text = str(text).strip()
+    if project is None or not is_zygote_project(project) or not (os.path.isabs(text) or re.match(r'^[A-Za-z]:[\\/]', text)):
+        return text
+    try:
+        return os.path.relpath(text, clean_path(project)).replace('\\', '/')
+    except ValueError:
+        return text                                           # another drive: no relative path exists
+CUSTOM_TOKEN_NAME = re.compile(r'^[a-z][a-z0-9_]*$')
+
+
+def looks_like_path(text):
+    """A value that names a place on disk (a slash, a backslash, a drive, or a leading dot): checked to exist. Anything else is plain text."""
+    text = str(text).strip()
+    return bool(re.search(r'[\\/]', text)) or bool(re.match(r'^[A-Za-z]:', text)) or text.startswith('.')
+
+
+def check_custom_tokens(values):
+    """The person's own tokens as they are saved: {NAME: text}. A name is lowercase letters, digits and underscores; a value is plain text or a path and holds NO token (no nesting, so no loops)."""
+    checked = {}
+    for name, value in values.items():
+        name, value = str(name).strip(), str(value).strip()
+        if not name and not value:
+            continue
+        if name in STOCK_PATH_TOKENS or name in RUNTIME_WORDS:
+            raise ZygoteError(f'The token name "{name}" is one of the standard tokens. Choose another name.')
+        if not CUSTOM_TOKEN_NAME.match(name):
+            raise ZygoteError(f'The token name "{name}" is lowercase letters, digits and underscores, starting with a letter (for example my_server).')
+        if name in checked:
+            raise ZygoteError(f'Two tokens are called {name}: every token name is used once.')
+        if re.search(r'<[A-Za-z_][A-Za-z0-9_]*>', value):
+            raise ZygoteError(f'The token {name} holds another token. A token holds plain text or a path only (a token inside a token could loop).')
+        checked[name] = value
+    return checked
+
+
+def save_custom_tokens(project, values):
+    """Write this project's own tokens to .zygote/user/tokens.json (checked first). Returns the dict written."""
+    checked = check_custom_tokens(values)
+    path = clean_path(project) / DOT / 'user' / TOKEN_USER_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(checked, indent=2), encoding='utf-8')
+    return checked
+
+
+def new_command_name(project):
+    """'new command 1', then 2 ... : the first file name in the project's commands folder that is free."""
+    folder = clean_path(project) / COMMANDS_FOLDER
+    number = 1
+    while (folder / f'new command {number}.json').exists():
+        number += 1
+    return f'new command {number}'
+
+
+def check_command_file_text(text, source):
+    """The text of a command file as the editor's Check button reads it: the tool when it is good, else ZygoteError that names the key or the line that is wrong."""
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        line = getattr(error, 'lineno', 0)
+        raise ZygoteError(f'{source}: not valid JSON' + (f' (line {line})' if line else '') + f': {error}') from error
+    return check_tool_file(data, source)
+
+
+def token_state(project, name):
+    """One token read fresh (a plain exists test: no timer, no process, no cache): (absolute path, '') when it is good, else ('', the reason in plain words).
+    The user's value wins over Zygote's default; a relative path is relative to the project root."""
+    if name in STOCK_PATH_TOKENS:                             # Z 2.19.126.96: the standard path tokens are fixed; nobody overrides them
+        here = stock_token_paths(project).get(name)
+        return (str(here), '') if here is not None else ('', f'<{name}> is a folder this project does not have.')
+    declared, user = token_declared(), token_user_values(project)
+    if name not in declared and name not in user:
+        return '', f'<{name}> is not a token Zygote knows or this project defines.'
+    given = user.get(name, '').strip() or (declared[name]['default'] if name in declared else '')
+    if not given:
+        return '', f'<{name}> has no path yet.'
+    if name in user and name not in declared and not looks_like_path(given):                 # Z 2.19.126.93 (Luis): a token of the person's own may hold plain text (an address, a port): it is used as typed
+        return given, ''
+    path = (clean_path(project) / given).resolve() if not os.path.isabs(given) else Path(given)
+    if not path.exists():
+        return '', f'<{name}> points to {path}, which cannot be found.'
+    return str(path), ''
+
+
+def command_problem(project, tool):
+    """Why this command cannot run now ('' = it can): the first of its tokens that is empty or points to a wrong place. The menu greys the item with this reason; running it says the same words."""
+    for name in token_words_in(tool['command']):
+        path, problem = token_state(project, name)
+        if problem:
+            return problem
+    return ''
+
+
+def fill_tokens(project, line):
+    """The tokens of the command filled in with their paths (quoted where the command line needs it). A token that is not good: ZygoteError with the reason."""
+    for name in token_words_in(line):
+        path, problem = token_state(project, name)
+        if problem:
+            raise ZygoteError(problem)
+        line = line.replace(f'<{name}>', f'"{path}"' if re.search(r'[\s&()^%!;,=]', path) else path)
+    return line
+
+
+def spoken_key(text):
+    """Z 2.19.126.69: a name as it is spoken: case, spaces, underscores and dashes do not matter."""
+    return re.sub(r'[\s_\-]+', '', str(text)).lower()
+
+
+def all_commands(project):
+    """The project's own commands, then the Zygote commands (both read now, so a new file shows at once: no restart): [(file name, tool or None, problem)]."""
+    own = folder_tools(project)
+    own_names = {spoken_key(tool['name']) for one, tool, problem in own if tool is not None} | {spoken_key(Path(one).stem) for one, tool, problem in own}
+    stock = [one for one in zygote_tools(project) if spoken_key(one[1]['name'][len(ZYGOTE_PREFIX):] if one[1] else Path(one[0]).stem) not in own_names]    # Z 2.19.126.90 (Luis): the project's own command of the same name hides Zygote's
+    return own + stock
+
+
+def find_folder_tool(project, name):
+    """The command with this menu name (not case sensitive), among the project's commands and the Zygote ones. Not there, or its file is broken: said with the reason."""
+    for file_name, tool, problem in all_commands(project):
+        if tool is not None and spoken_key(tool['name']) == spoken_key(name):
+            return tool
+        if tool is None and spoken_key(Path(file_name).stem) == spoken_key(name):
+            raise ZygoteError(problem)
+    raise ZygoteError(f'There is no command "{name}" in the commands folders ({COMMANDS_FOLDER} and {ZYGOTE_COMMANDS_FOLDER}). Commands there: {", ".join(one[1]["name"] for one in all_commands(project) if one[1]) or "none"}.')
+
+
+# ---- the MCP bridge (Z 2.19.126.61): the host and the port come from data/mcp.json; this computer's own setting mcp_port wins ----------------------------------
+def project_fingerprint(project):
+    """Z 2.19.126.62: what a project's MCP bridge and a chatbot that holds the project's files both know without sending it: SHA-256 of the project folder's name, the text of
+    .zygote/VERSION.txt and the last line of .zygote/BUILD.txt, one per line. It changes with every build, so a chat that holds an older copy of the files makes a proof that is refused."""
+    import hashlib
+    project = Path(project)
+    try:
+        version = (project / '.zygote' / 'VERSION.txt').read_text(encoding='utf-8').strip()
+        lines = [line.strip() for line in (project / '.zygote' / 'BUILD.txt').read_text(encoding='utf-8').splitlines() if line.strip()]
+    except OSError as error:
+        raise ZygoteError(f'The project fingerprint cannot be made ({error}): .zygote/VERSION.txt and .zygote/BUILD.txt are needed.') from error
+    if not version or not lines:
+        raise ZygoteError('The project fingerprint cannot be made: .zygote/VERSION.txt or .zygote/BUILD.txt is empty.')
+    return hashlib.sha256('\n'.join((project.name, version, lines[-1])).encode('utf-8')).hexdigest()
+
+
+MCP_FILE = Path(__file__).resolve().parents[1] / 'data' / 'mcp.json'
+
+
+def mcp_settings():
+    """{'host', 'port'} of the bridge. The host is always this computer (127.0.0.1); the port is the one in data/mcp.json unless this computer's settings name another (mcp_port)."""
+    try:
+        data = json.loads(MCP_FILE.read_text(encoding='utf-8'))
+        host, port = str(data['host']), int(load_settings().get('mcp_port') or data['port'])
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise ZygoteError(f'The MCP settings cannot be read ({MCP_FILE}): {error}') from error
+    if host != '127.0.0.1' or not 1024 <= port <= 65535:
+        raise ZygoteError(f'The MCP bridge listens on 127.0.0.1 only, with a port from 1024 to 65535 (got {host}:{port}).')
+    return {'host': host, 'port': port}
+
+
+def mcp_bridge_call(path, post):
+    """Z 2.19.126.69: one plain call to this computer's bridge port (a library call: no process, no proxy). The answer as a dict, or None when nothing answers or the answer is not JSON."""
+    import http.client
+    settings = mcp_settings()
+    connection = http.client.HTTPConnection(settings['host'], settings['port'], timeout=0.5)
+    try:
+        connection.request('POST' if post else 'GET', path, body=b'' if post else None)
+        answer = connection.getresponse()
+        data = json.loads(answer.read().decode('utf-8'))
+        return data if answer.status == 200 and isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+    finally:
+        connection.close()
+
+
+def mcp_bridge_post(path, data):
+    """Z 2.19.126.72: one plain POST with a JSON body to this computer's bridge port (a library call). The answer as a dict, or None."""
+    import http.client
+    settings = mcp_settings()
+    connection = http.client.HTTPConnection(settings['host'], settings['port'], timeout=5)
+    try:
+        connection.request('POST', path, body=json.dumps(data).encode('utf-8'), headers={'Content-Type': 'application/json'})
+        answer = connection.getresponse()
+        text = json.loads(answer.read().decode('utf-8'))
+        return text if answer.status == 200 and isinstance(text, dict) else None
+    except (OSError, ValueError):
+        return None
+    finally:
+        connection.close()
+
+
+def mcp_bridge_payload():
+    """Who started the bridge that answers on this computer ({'zygote': True, 'project', 'started'}), or None when nothing that is a Zygote bridge answers."""
+    data = mcp_bridge_call('/zygote', False)
+    return data if data and data.get('zygote') is True else None
+
+
+def mcp_bridge_token(project_name):
+    """The token of this project from the bridge that answers here (the same one every time: Z 2.19.126.77), or None."""
+    from urllib.parse import quote
+    data = mcp_bridge_call(f'/zygote/token?project={quote(project_name)}', True)
+    return data.get('token') if data else None
+
+
+def mcp_texts():
+    """The tunnel's settings and the words Zygote puts in the chat box, from data/mcp.json: {'tunnel': {...}, 'texts': {...}}."""
+    try:
+        data = json.loads(MCP_FILE.read_text(encoding='utf-8'))
+        return {'tunnel': dict(data['tunnel']), 'texts': dict(data['texts']), 'connectors_page': str(data['connectors_page']), 'connectors': dict(data['connectors'])}
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise ZygoteError(f'The MCP texts cannot be read ({MCP_FILE}): {error}') from error
+
+
+def mcp_connector(project, words=None):
+    """Z 2.20.23 (Luis): the connection page and the numbered steps of the chatbot in use (the ticked chatbot of the project), from data/mcp.json:
+    {'company': name, 'page': address, 'steps': text}. A chatbot with no entry gets the Claude one (the first) and its own name, so the panel never has nothing."""
+    words = words or mcp_texts()
+    company = chatbot_name(current_chat_address(project)) if current_chat_address(project) else 'Claude'
+    table = words['connectors']
+    one = table.get(company) or table['Claude']
+    steps = '\n'.join(f'{number}. {line}' for number, line in enumerate(one['steps'], 1))
+    return {'company': company, 'page': str(one['page']), 'steps': steps}
+
+
+def mcp_help_words(project, words=None):
+    """Z 2.20.25 (Luis): the paragraph that goes into the chat with the first MCP words: the steps of the chatbot in use, and the one question the chatbot asks ("Would you like some help
+    setting up your MCP?"). From data/mcp.json (texts.steps_help); the live address and token are never in it."""
+    words = words or mcp_texts()
+    one = mcp_connector(project, words)
+    return words['texts']['steps_help'].format(company=one['company'], steps=one['steps'])
+
+
 def quoted_path(project, path):
     """A path as the command sees it: relative to the project root ('.' for the root itself), in the system's own slashes, in double quotes."""
     rel = project_relative(project, path)
@@ -3550,13 +4574,17 @@ def quoted_path(project, path):
     return f'"{text}"' if re.search(r'[\s&()^%!;,=]', text) else text          # quotes only where the command line needs them (a plain relative path is safest bare)
 
 
-def command_tool_line(project, command, file='', folder=''):
+def command_tool_line(project, command, file='', folder='', optional=False):
     """The command with <file> and <folder> filled in. <file> with no selected file: "select a file first". <folder> with no folder in view: the project root."""
-    line = command
+    command = command.replace('<selected_file>', '<file>').replace('<selected_folder>', '<folder>')     # Z 2.19.126.93 (Luis): the clearer names; <file> and <folder> keep working
+    line = fill_tokens(project, command)                           # Z 2.19.126.76: <vflow_path> and the other tokens first (the same words the menu shows when it greys the item)
     if '<file>' in line:
-        if not file:
+        if not file and optional:
+            line = re.sub(r'\s*<file>', '', line)                    # Z 2.19.126.61: an optional file with none chosen: the tool starts without it (VFlow opens empty)
+        elif not file:
             raise ZygoteError('Select a file first (this tool works on the selected file).')
-        line = line.replace('<file>', quoted_path(project, file))
+        else:
+            line = line.replace('<file>', quoted_path(project, file))
     if '<folder>' in line:
         line = line.replace('<folder>', quoted_path(project, folder or project))
     return line
@@ -3654,12 +4682,19 @@ from functional.os_open import file_manager_label, plain_os_error, run_script   
 from functional.os_open import open_path   # noqa: E402
 
 
+ENV_LOCATION = pathsetup.ENV_LOCATION                                # Z 2.20.15 (Luis): where Zygote is installed on this computer, as an OS environment variable
+ENV_PYTHON = pathsetup.ENV_PYTHON                                    # Zygote's own windowless Python, as an OS environment variable
+SHORTCUT_TARGET = f'%{ENV_PYTHON}%'                             # a shortcut names the variables, never a path of one computer
+SHORTCUT_START_IN = f'%{ENV_LOCATION}%'                         # Luis's test: a dot FAILS, an empty one works, %ZYGOTE_LOCATION% works (an undefined variable is ignored)
+
+
 def stamp_link(link, target, arguments, start_in, icon=None):
     """Write one .lnk (pywin32, in-process COM): target, arguments, start-in folder, the icon (Zygote's own when none is given), minimized."""
     try:
         import win32com.client
     except ImportError as error:
         raise ZygoteError('Making the shortcut needs Windows and the pywin32 package (.zygote\\config\\requirements.txt).') from error
+    Path(link).unlink(missing_ok=True)                    # Z 2.20.20: ALWAYS a fresh file: an old .lnk (a copy from another computer) keeps hidden data (a network share, the old resolved target) that Explorer follows first
     shortcut = win32com.client.Dispatch('WScript.Shell').CreateShortCut(str(link))
     shortcut.TargetPath = str(target)
     shortcut.Arguments = arguments
@@ -3681,7 +4716,7 @@ LAUNCHER_NAME = 'Launch Zygote.exe' if os.name == 'nt' else 'launch_zygote'     
 LEGACY_LAUNCHERS = ('Run project.exe', 'run_project')          # the name before 2.13.9: still never zipped; an ordinary file otherwise, so it can be thrown away
 LAUNCHER_NAMES = (LAUNCHER_NAME,) + LEGACY_LAUNCHERS
 LAUNCHER_IS_SHORTCUT = os.name == 'nt'                         # Windows: the launcher is a shortcut (.lnk), not a compiled program (Defender called the compiled one a virus)
-LAUNCHER_SUFFIX = '_Zide.lnk' if LAUNCHER_IS_SHORTCUT else '_zide'    # a project's launcher is named after the project: VFlow_Zide.lnk (several shortcuts stay apart)
+LAUNCHER_SUFFIX = '_ZIDE.lnk' if LAUNCHER_IS_SHORTCUT else '_zide'    # (Z 2.20.9: _ZIDE.lnk; a launcher of an older name is renamed by case) a project's launcher is named after the project: VFlow_Zide.lnk (several shortcuts stay apart)
 LEGACY_SUFFIXES = ('_Zyde.exe', '_Zyde.lnk', '_zyde')    # the launchers of 2.14.9-2.14.21 (before the name Zide): never zipped, but no longer made, renamed or protected
 COMPILE_SECONDS = 600
 
@@ -3842,7 +4877,7 @@ def make_package(project, zip_dest, kind, include_user=False, include_credential
     return count, written
 
 
-RINGS_FILE = SYSTEM_ASSETS / 'project-rings.png'    # Zygote's double ring with the middle blanked (data)
+RINGS_FILE = system_picture('project-rings.png')    # Zygote's double ring with the middle blanked (data)
 
 
 def ringed_icon_image(project):
@@ -3877,7 +4912,7 @@ def notify_icons():
     False where there is no Windows shell."""
     if not hasattr(ctypes, 'windll'):
         return False
-    ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+    ctypes.windll.shell32.SHChangeNotify(0x08000000, SHCNF_FLUSHNOWAIT, None, None)      # SHCNE_ASSOCCHANGED; Z 2.20.14: returns at once (see OPEN_PINS: the desktop freeze after a core update, cause unproven)
     return True
 
 
@@ -3891,7 +4926,7 @@ def make_launcher(project, force=False):
     rename_launcher(project)
     if LAUNCHER_IS_SHORTCUT:
         dest = clean_path(project) / launcher_name(project)
-        link = stamp_link(dest, zygote_python(), shortcut_arguments(clean_path(project)), clean_path(project), launcher_icon(project))
+        link = stamp_link(dest, SHORTCUT_TARGET, shortcut_arguments(clean_path(project)), SHORTCUT_START_IN, launcher_icon(project))
         notify_icons()                                                       # Windows keeps old icons in a cache: it is told that icons changed
         return link
     built = LAUNCHER_BUILD / LAUNCHER_NAME
@@ -3940,6 +4975,16 @@ def refresh_core_at_start(project):
     return old, new, update_core(project)
 
 
+def copy_core_app(destination):
+    """Copy the installed Zygote's app folder into `destination` (an empty folder). A failure is ONE clear sentence: the first file and how many failed, not the raw list."""
+    try:
+        shutil.copytree(ZYGOTE_ROOT / 'app', destination, ignore=shutil.ignore_patterns('__pycache__'), dirs_exist_ok=True)
+    except shutil.Error as error:
+        failures = error.args[0]
+        first = failures[0] if failures else ('', '', 'unknown')
+        raise ZygoteError(f'The core could not be copied: {len(failures)} file(s) failed, the first is {first[0]} ({first[2]}). Is another Zygote updating this project at the same time?') from error
+
+
 def update_core(project):
     """Copy the installed Zygote's app folder and version into the project's .zygote\\core, replacing the earlier copy. Returns the number of files."""
     project = clean_path(project)
@@ -3949,15 +4994,18 @@ def update_core(project):
         raise ZygoteError(f'{project} has no .zygote folder.')
     core_dir = project / DOT / 'core'
     core_dir.mkdir(exist_ok=True)
-    fresh, old = core_dir / 'app.new', core_dir / 'app'
+    old = core_dir / 'app'
     before = core_version(project)
-    if fresh.exists():
-        shutil.rmtree(fresh)
-    shutil.copytree(ZYGOTE_ROOT / 'app', fresh, ignore=shutil.ignore_patterns('__pycache__'))
-    snapshot = write_core_snapshot(project)                       # Z 2.19.76: the old core is kept (the last KEEP_CORES) before it is replaced
-    if old.exists():
-        shutil.rmtree(old)
-    fresh.rename(old)
+    shutil.rmtree(core_dir / 'app.new', ignore_errors=True)       # Z 2.20.16: the fixed folder of the older versions, left by an interrupted update: cleared (nothing uses that name now)
+    fresh = Path(tempfile.mkdtemp(prefix='app.new.', dir=core_dir))     # Z 2.20.16 (Luis's log): a staging folder of this run alone, so two Zygotes updating one project at once can no longer write into the same folder
+    try:
+        copy_core_app(fresh)
+        snapshot = write_core_snapshot(project)                   # Z 2.19.76: the old core is kept (the last KEEP_CORES) before it is replaced
+        if old.exists():
+            shutil.rmtree(old)
+        fresh.rename(old)
+    finally:
+        shutil.rmtree(fresh, ignore_errors=True)                  # only this run's own staging folder, and only when it was not renamed into place
     for name in CORE_LEGAL_FILES:                                  # Z 2.19.108: the licence and the credit travel with the core, so every ZIP that carries the core carries them
         if (ZYGOTE_ROOT / name).is_file():
             shutil.copyfile(ZYGOTE_ROOT / name, core_dir / name)
@@ -3967,8 +5015,12 @@ def update_core(project):
     if BASELINE.is_dir():
         shutil.copytree(BASELINE, kept, ignore=shutil.ignore_patterns('__pycache__'))
     (core_dir / 'VERSION.txt').write_text(installed_version() + '\n', encoding='utf-8')
+    copy_zygote_commands(project)                                   # Z 2.19.126.76: Zygote's own commands travel with the core (.zygote/commands)
+    given = give_setup(project)                                     # Z 2.20.25.4 (Luis): every project carries its setup; an existing project gets what it lacks with every core update, nothing it has is replaced
+    made = ensure_readme(project)                                   # Z 2.20.25.8 (Luis): every project has a README by default (not when the person declined it)
+    install = add_install_section(project)                          # Z 2.20.25.7 (Luis): the README's Install section
     count = sum(1 for item in old.rglob('*') if item.is_file())
-    record_core_event(project, before, installed_version(), f'Core copied ({count} files)' + (f'; the old core is kept as {snapshot}' if snapshot else ''))
+    record_core_event(project, before, installed_version(), f'Core copied ({count} files)' + (f'; the old core is kept as {snapshot}' if snapshot else '') + (f'; {given} setup file(s) added' if given else '') + ('; README made' if made else '') + ('; README got its Install section' if install else ''))
     return count
 
 
@@ -4148,9 +5200,76 @@ def zygote_python():
     return path
 
 
+def shortcut_project_path(project):
+    """The project as a shortcut names it: relative to Zygote's folder (the "Start in" folder), like ..\\Parser_Ada, so the pair moves together. A project on
+    another drive has no relative path: it is named in full."""
+    try:
+        return os.path.relpath(str(project), str(ZYGOTE_ROOT))
+    except ValueError:
+        return str(project)
+
+
+LOCATE_DEPTH = 2                                               # Z 2.20.17: how many folder levels below each standard place are looked at
+LOCATE_LIMIT = 20000                                           # ... and how many folders at most, so the search always ends
+
+
+def locate_places():
+    """The fixed list of places a project that is not where its shortcut says is looked for (Z 2.20.17, Luis): the folder beside Zygote, the Desktop, Documents and Downloads
+    (also those kept in OneDrive) and the user's own folder. Nothing else, and in this order."""
+    home = Path.home()
+    places = [ZYGOTE_ROOT.parent, home / 'Desktop', home / 'Documents', home / 'Downloads']
+    places += [home / 'OneDrive' / one for one in ('Desktop', 'Documents')]
+    places.append(home)
+    return places
+
+
+class ProjectSearch:
+    """The search for a project folder by its exact name (Z 2.20.17; Z 2.20.19: it can be stopped). A library walk over the fixed places, no process. `stop` is set by the person (the Browse
+    button of the locating panel): the walk ends at the next folder. Several matches are all kept, in the order found: the caller asks, it never takes the newest."""
+
+    def __init__(self, name, places=None, depth=LOCATE_DEPTH, limit=LOCATE_LIMIT):
+        self.name, self.depth, self.limit = name, depth, limit
+        self.places = places if places is not None else locate_places()
+        self.found, self.seen, self.looked = [], set(), 0
+        self.stop = threading.Event()
+
+    def run(self):
+        for place in self.places:
+            if place.is_dir() and not self.stop.is_set():
+                self.walk(place, self.depth)
+        return self.found
+
+    def walk(self, folder, depth):
+        try:
+            children = sorted((entry for entry in os.scandir(folder) if entry.is_dir(follow_symlinks=False) and not entry.name.startswith('.')), key=entry_name)
+        except OSError:
+            return
+        for entry in children:
+            self.looked += 1
+            if self.looked > self.limit or self.stop.is_set():
+                return
+            path = Path(entry.path)
+            if entry.name == self.name and (path / DOT).is_dir():
+                real = os.path.normcase(str(path.resolve()))
+                if real not in self.seen:
+                    self.seen.add(real)
+                    self.found.append(path)
+            elif depth > 1:
+                self.walk(path, depth - 1)
+
+
+def entry_name(entry):
+    return entry.name.lower()
+
+
+def find_project_folders(name, places=None, depth=LOCATE_DEPTH, limit=LOCATE_LIMIT):
+    """Every folder called exactly `name` that holds a .zygote folder, below the standard places (the whole search, not stoppable: tests and plain callers)."""
+    return ProjectSearch(name, places, depth, limit).run()
+
+
 def shortcut_arguments(project):
-    """What a project's shortcut hands to pythonw.exe: Zygote's main.py and the project to open."""
-    return f'"{ZYGOTE_ROOT / "app" / "main.py"}" --project "{project}"'
+    """What a project's shortcut hands to the Python: Zygote's main.py (by the location variable) and the project to open (a relative path)."""
+    return f'"%{ENV_LOCATION}%\\app\\main.py" --project "{shortcut_project_path(project)}"'
 
 
 def read_link(link):
@@ -4160,6 +5279,17 @@ def read_link(link):
     import win32com.client
     shortcut = win32com.client.Dispatch('WScript.Shell').CreateShortCut(str(link))
     return shortcut.TargetPath, shortcut.Arguments, shortcut.WorkingDirectory
+
+
+SHARE_IN_LINK = re.compile(rb'\\\\[A-Za-z0-9_.$-]+\\')                # a network share (\\\\machine\\share) written in the bytes of a .lnk
+
+
+def link_has_share(link):
+    """Z 2.20.20: True when a .lnk holds a network share inside it (hidden data of the computer that made it: the Properties tab never shows it). A shortcut of ours never holds one."""
+    try:
+        return SHARE_IN_LINK.search(Path(link).read_bytes()) is not None
+    except OSError:
+        return False
 
 
 def link_matches(found, target, arguments, start_in):
@@ -4178,11 +5308,11 @@ def shortcuts_wrong(project):
     root, wrong = clean_path(project), []
     arguments = shortcut_arguments(root)
     launcher = root / launcher_name(root)
-    if not link_matches(read_link(launcher), zygote_python(), arguments, root):
+    if not link_matches(read_link(launcher), SHORTCUT_TARGET, arguments, SHORTCUT_START_IN) or link_has_share(launcher):
         wrong.append(launcher.name)
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', project_name(root)).strip(' .') or 'project'
     user = root / DOT / 'user' / f'{safe} (Zygote).lnk'
-    if not link_matches(read_link(user), zygote_python(), arguments, root):
+    if not link_matches(read_link(user), SHORTCUT_TARGET, arguments, SHORTCUT_START_IN) or link_has_share(user):
         wrong.append(user.name)
     return wrong
 
@@ -4192,14 +5322,14 @@ def create_shortcut(project, name):
     pywin32 (no extra process). It runs pythonw.exe directly and holds this computer's paths, so it stays in the private user folder. The launcher at
     the project root is `Launch Zygote.exe` (make_launcher), no longer a shortcut. Returns the list of shortcuts made."""
     project = Path(project)
-    python = zygote_python()
+    zygote_python()                                       # fails loud when Zygote's environment is missing, before a shortcut that could not run is written
     folder = project / DOT / 'user'
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob('* (Zygote).lnk'):
         old.unlink()
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(' .') or 'project'
     arguments = shortcut_arguments(project)
-    return [stamp_link(folder / f'{safe} (Zygote).lnk', python, arguments, project, ICON_FILE)]   # always Zygote's own icon: the shortcut runs Zygote
+    return [stamp_link(folder / f'{safe} (Zygote).lnk', SHORTCUT_TARGET, arguments, SHORTCUT_START_IN, ICON_FILE)]   # always Zygote's own icon: the shortcut runs Zygote
 
 
 # ---- the program icon of a project (Project settings > Assets) ------------------------------------------------------------------------
@@ -4207,6 +5337,47 @@ def create_shortcut(project, name):
 
 def icons_dir(project):
     return zpath(clean_path(project), 'assets', 'icons')
+
+
+def png_dir(project):
+    """Z 2.20.25: the project's folder for PNG pictures (app_tree/assets/PNG)."""
+    return zpath(clean_path(project), 'assets', 'PNG')
+
+
+LIBRARY_ROOTS = {'.ico': 'ICO', '.svg': 'SVG', '.png': 'PNG'}          # Z 2.20.25.2 (Luis): the icon library lands on the workbench itself, one folder per format
+
+
+def library_dir(project, suffix):
+    """Z 2.20.25.2: the workbench folder (top of the project) that holds the icon library's files of one format: ICO, SVG or PNG. The library is the designer's bench: it comes and goes with the
+    ticks in Configuration > IDE settings, and a project's app_tree/assets/icons only collects what the product uses."""
+    return clean_path(project) / LIBRARY_ROOTS[suffix]
+
+
+def icon_library_folders(project):
+    """The folders the Icons panel shows, as (label, folder): the library's three on the workbench and, last, what the product uses (app_tree/assets/icons)."""
+    return [('Icons (.ico)', library_dir(project, '.ico')), ('Drawings (.svg)', library_dir(project, '.svg')), ('Pictures (.png)', library_dir(project, '.png')),
+            ('Used by the product (app_tree/assets/icons)', icons_dir(project))]
+
+
+def icon_picker_start(project):
+    """Where the program icon's and the file icon's Browse start: the workbench's ICO library when it is there, else what the product already uses, else Zygote's own set."""
+    for folder in (library_dir(project, '.ico'), icons_dir(project)):
+        if folder.is_dir():
+            return folder
+    return ICON_SET
+
+
+def icon_library_files(folder):
+    """The files of one folder of the icon library, by name (README.md and the credits file are not icons). [] when the folder is not there."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+    return [path for path in sorted(folder.iterdir(), key=lambda one: one.name.lower()) if path.is_file() and path.suffix.lower() in ('.ico', '.svg', '.png', '.icns')]
+
+
+def svg_dir(project):
+    """Z 2.20.25: the project's folder for drawings (app_tree/assets/SVG): the icon library's .svg files go here when the person ticks them, never into the icons folder."""
+    return zpath(clean_path(project), 'assets', 'SVG')
 
 
 def icon_into_project(project, path, replace=None):
@@ -4228,7 +5399,17 @@ def icon_into_project(project, path, replace=None):
     return target.relative_to(clean_path(project)).as_posix()
 
 
-ICON_SET = zpath(ZYGOTE_ROOT, 'assets', 'icons')                   # Zygote's icon set: the program icons (.ico and .svg; the pictures Zygote draws are in SYSTEM_ASSETS) (data: add a file to add an icon)
+
+
+ASSETS_CREDITS_REL = 'app_tree/assets/CREDITS.txt'
+
+
+def carry_credits(project):
+    """Z 2.20.25.1 (Luis): the one credits file (every picture, music and third-party notice Zygote carries) goes to the top of the project's app_tree/assets when pictures are pulled in. Never replaced; Zygote's own folder has it."""
+    target = zpath(clean_path(project), 'assets', 'CREDITS.txt')
+    if target.resolve() != CREDITS_FILE.resolve() and CREDITS_FILE.is_file() and not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(CREDITS_FILE, target)
 
 
 def copy_icon_set(project):
@@ -4243,6 +5424,7 @@ def copy_icon_set(project):
         if source.is_file() and source.name != 'README.md' and not (target / source.name).exists():
             shutil.copy2(source, target / source.name)
             count += 1
+    carry_credits(project)
     return count
 
 
@@ -4262,33 +5444,6 @@ def icon_changes(project):
         elif not filecmp.cmp(source, mine, shallow=False):
             differing.append(source.name)
     return missing, differing
-
-
-def system_copies(project):
-    """The files in this project's icons folder that are Zygote's own system files left from before (the folder pictures and CREDITS.txt, which now live in the core):
-    the names whose CONTENTS are exactly those of a file in Zygote's app\\assets, whatever the file is called ("app_tree copy.png" too). The person's own icons never match.
-    Zygote's own folder has none."""
-    target = icons_dir(project)
-    if target == ICON_SET or not target.is_dir() or not SYSTEM_ASSETS.is_dir():
-        return []
-    ours = [path for path in sorted(SYSTEM_ASSETS.iterdir()) if path.is_file()]
-    found = []
-    for path in sorted(target.iterdir()):
-        if path.is_file() and any(path.stat().st_size == one.stat().st_size and filecmp.cmp(path, one, shallow=False) for one in ours):
-            found.append(path.name)
-    return found
-
-
-def clear_system_copies(project, names):
-    """Move the ticked old copies into the project's recycle bin; a name that is no longer an exact copy is kept. Returns the names moved."""
-    target = icons_dir(project)
-    allowed = set(system_copies(project))
-    moved = []
-    for name in names:
-        if name in allowed:
-            trash_path(project, target / name)
-            moved.append(name)
-    return moved
 
 
 def refresh_icons(project, replace=(), add_missing=True):
@@ -4446,6 +5601,36 @@ def set_file_icon(project, text):
 # ---- adopting a plain folder: add the .zygote tree to it ---------------------------------------------------------------
 BASELINE = zpath(ZYGOTE_ROOT, 'assets', 'baseline')      # the files a folder gets (data: Zygote copies from here and never changes it)
 ROOT_GITIGNORE = zpath(ZYGOTE_ROOT, 'assets', 'root_gitignore.txt')       # the project's top-level .gitignore, written by adopt only when the project has none
+TEMP_IGNORE_RULE = '/app_tree/temp/'
+
+
+def tree_size(path):
+    """Z 2.19.126.80: the bytes of a file, or of everything inside a folder (read when the pointer rests on the item; nothing runs in the background). A file that cannot be read counts 0."""
+    path = Path(path)
+    if path.is_file():
+        return path.stat().st_size
+    total = 0
+    for folder, _, names in os.walk(path):
+        for name in names:
+            try:
+                total += (Path(folder) / name).stat().st_size
+            except OSError:
+                continue
+    return total
+
+
+def ensure_temp_ignored(project):
+    """Z 2.19.126.78: the temp folder (what a chatbot generated through MCP) is never committed or pushed. The project's top .gitignore gets the rule when it lacks it (a project made before the rule, or
+    one with its own .gitignore). Returns True when the rule was added. No .gitignore: nothing is written here (adopt writes the whole file)."""
+    top_ignore = clean_path(project) / '.gitignore'
+    if not top_ignore.is_file():
+        return False
+    lines = top_ignore.read_text(encoding='utf-8').splitlines()
+    if any(one.strip() in (TEMP_IGNORE_RULE, '/temp/', 'temp/', '/temp', 'temp', 'app_tree/temp/', 'app_tree/temp') for one in lines):
+        return False
+    text = '\n'.join(lines) + ('\n' if lines else '') + '\n# What a chatbot generated through MCP (temp folder): never committed or shipped.\n' + TEMP_IGNORE_RULE + '\n'
+    top_ignore.write_text(text, encoding='utf-8')
+    return True
 STARTING_VERSION = '0.0.1'
 
 
@@ -4547,6 +5732,7 @@ def adopt_project(project, name):
         start_here.write_text(start_here_text(project, name, version), encoding='utf-8')
     give_setup(project)                                            # Z 2.19.126.54: the setup folder and the project's own env folder are part of every project
     give_project_env(project)
+    ensure_readme(project)                                         # Z 2.20.25.8 (Luis): every project has a README by default
     outer = give_new_look(project)
     return {'outer': outer, 'added': added, 'gitignore_written': ignore_written, 'version': version, 'version_written': version_written, 'start_here': 'kept' if kept else 'written'}
 
@@ -4572,12 +5758,25 @@ def tree_files_missing(project):
     return [rel for rel in missing_baseline(project) if rel.replace('\\', '/').split('/')[0] in TREE_FOLDERS]
 
 
+def icon_source(one):
+    """Z 2.20.25: the folder of Zygote that an `icons` item of the layout copies from: the drawings (suffix .svg) come from app_tree/assets/SVG, the rest from app_tree/assets/icons."""
+    return {'.svg': SVG_FOLDER, '.png': PNG_FOLDER}.get(one.get('suffix'), ICON_SET)
+
+
+def icon_line_folder(project, one):
+    """Z 2.20.25.2 (Luis): where an `icons` item puts its files in a project: the library folder of its format on the workbench (ICO, SVG or PNG)."""
+    return library_dir(project, one.get('suffix', '.ico'))
+
+
 def icon_names(one):
-    """The file names of Zygote's icon set that an `icons` item of the layout covers (suffix = only that suffix; other = everything except those suffixes; README.md never)."""
-    names = [path.name for path in sorted(ICON_SET.iterdir()) if path.is_file() and path.name != 'README.md']
-    if one.get('suffix'):
-        return [name for name in names if name.lower().endswith(one['suffix'])]
-    return [name for name in names if not name.lower().endswith(tuple(one.get('other', ())))]
+    """The file names of Zygote's icon library that an `icons` item of the layout covers, by its format (suffix; .ico when it has none). The .svg and .png items list the drawings and pictures that have an
+    icon of the same name in the icon set (the other pictures of those folders are Zygote's own and are never offered). Only files of that format are listed: README.md and the credits never."""
+    suffix = one.get('suffix', '.ico')
+    names = [path for path in sorted(icon_source(one).iterdir()) if path.is_file() and path.suffix.lower() == suffix]
+    if suffix != '.ico':
+        stems = {path.stem.lower() for path in ICON_SET.iterdir() if path.suffix.lower() == '.ico'}
+        names = [path for path in names if path.stem.lower() in stems]
+    return [path.name for path in names]
 
 
 def folder_removable(folder, note):
@@ -4589,7 +5788,7 @@ def folder_removable(folder, note):
 
 
 def layout_picture_for(one):
-    return (SYSTEM_ASSETS / one['picture']) if one.get('picture') else layout_picture(one['key'])
+    return system_picture(one['picture']) if one.get('picture') else layout_picture(one['key'])
 
 
 DEPENDENCIES_REL = 'app_tree/dependencies.json'                      # the project's own list of what a deployed program needs (Deploy reads it; so does the layout panel)
@@ -4609,19 +5808,39 @@ def dependency_paths(project):
         return None
 
 
+def layout_folder(project, one, names=None):
+    """Z 2.20.24: the folder of a standard folder item that the project has, or None. Its home is under the project top when the item says "home" (temp, extras, examples: app_tree); an older project that
+    keeps it at the top is found there (nothing is moved by itself, so nothing that reads the old place breaks)."""
+    project = clean_path(project)
+    key, home = one['key'], one.get('home') or ''
+    if home:
+        inside = project / home / key
+        if inside.is_dir():
+            return inside
+    names = names if names is not None else {path.name.lower(): path for path in project.iterdir()}
+    top = names.get(key.lower())
+    return top if top is not None and top.is_dir() else None
+
+
+def layout_home_path(project, one):
+    """Where a new folder item is made: under its home when it has one."""
+    return clean_path(project) / (one.get('home') or '') / one['key']
+
+
 def folder_in_use(project, key):
     """The reason the project uses the folder `key` (a sentence), or ''. In use: the saved entry point (either mode) is inside it, or a REQUIRED dependency path is inside it."""
     project = clean_path(project)
-    key = key.lower()
+    key = key.lower().replace('\\', '/').strip('/')
+    inside = lambda text: (str(text).replace('\\', '/').strip('/').lower() + '/').startswith(key + '/')          # the path is the folder or inside it (a key may be app_tree/extras)
     for mode in ('runtime', 'debug'):
         entry = entry_point(project, mode)
-        if entry and str(entry).replace('\\', '/').lower().split('/')[0] == key:
+        if entry and inside(entry):
             return f'the {mode} entry point ({entry}) is in it'
     path = project / DEPENDENCIES_REL
     if path.is_file():
         try:
             for one in json.loads(path.read_text(encoding='utf-8')).get('dependencies') or []:
-                if one.get('kind') == 'required' and str(one.get('path', '')).replace('\\', '/').strip('/').lower().split('/')[0] == key:
+                if one.get('kind') == 'required' and inside(one.get('path', '')):
                     return f'the dependency list ({DEPENDENCIES_REL}) requires {one.get("path")}'
         except (ValueError, AttributeError, TypeError):
             return f'the dependency list ({DEPENDENCIES_REL}) cannot be read, so nothing is removed'
@@ -4647,19 +5866,121 @@ def icons_in_use(project):
     return used
 
 
-def layout_state(project):
+def layout_none_reason(project):
+    """Why layout_state gave nothing (so the Zygote IDE panel has nothing to show): the words the person is told."""
+    project = clean_path(project)
+    if project == ZYGOTE_ROOT:
+        return "This is Zygote's own folder: it has no project layout to tick."
+    return 'This project is on the older layout. Update the project\'s core first (it moves the project to the standard layout), then open Zygote IDE again.'
+
+
+def carry_state(project, what):
+    """The top-level files the panel's last section carries (Z 2.20.7, Luis): (present, state, enabled, note) for README.md, LICENSE and NOTICE. The license ones
+    follow the license record (Project > License settings); NOTICE is active for the Apache license only."""
+    project = clean_path(project)
+    record = license_record(project)
+    kind = record['type'] if record else ''
+    if what == 'readme':
+        there = (project / 'README.md').is_file()
+        return there, 'checked', True, ''
+    if what == 'license':
+        name = record['file'] if record else LICENSE_FILE
+        there = (project / name).is_file()
+        usable = kind not in ('', 'Custom')
+        return there, 'checked' if there else 'unchecked', usable or there, '' if usable or there else ' Choose a license type in Project > License settings first.'
+    there = (project / NOTICE_FILE).is_file()
+    apache = kind == 'Apache-2.0'
+    return there, 'checked' if there else 'unchecked', apache or there, '' if apache or there else ' It is active when the license type is Apache-2.0.'
+
+
+NOTICE_FILE = 'NOTICE'
+
+
+def notice_text(project):
+    """The NOTICE file of an Apache project: its name and the copyright line."""
+    record = license_record(project)
+    return f'{project_name(project)}\n{copyright_line(record) if record else ""}\n'
+
+
+def apply_carry(project, one, add, remove):
+    """One tick of the panel's last section. Returns (done sentence or '', refused sentence or ''). Removing moves the file to the recycle bin of the project."""
+    project = clean_path(project)
+    what = one['what']
+    record = license_record(project)
+    name = {'readme': 'README.md', 'license': record['file'] if record else LICENSE_FILE, 'notice': NOTICE_FILE}[what]
+    target = project / name
+    if remove and one['present'] and target.is_file():
+        trash_path(project, target)
+        if what == 'readme':
+            set_readme_declined(project, True)                    # Z 2.20.25.8: the person unticked it: the default README is not made again behind their back
+        return f'{name} removed (it is in the recycle bin)', ''
+    if not (add and not one['present']):
+        return '', ''
+    if what == 'readme':
+        set_readme_declined(project, False)
+        apply_readme(project, readme_new_text(project))
+        return 'README.md added', ''
+    if what == 'license':
+        if not record or record['type'] in ('', 'Custom'):
+            return '', f'{name} was not added: choose a license type in Project > License settings first.'
+        return f'{name} {write_license_file(project, record)}', ''
+    if not record or record['type'] != 'Apache-2.0':
+        return '', f'{name} was not added: it is for the Apache-2.0 license.'
+    target.write_text(notice_text(project), encoding='utf-8')
+    return f'{name} added', ''
+
+
+def icon_line_state(project, one):
+    """Z 2.20.25.2 (Luis): what one library line of the panel (ICO, SVG or PNG) shows for the project's library folder on the workbench. Ticked = the whole library is there; halfway = some of it is;
+    unticked = none of it. `have` are the library names in the folder, `free` those with exactly Zygote's contents (Zygote put them there: unticking removes them), `kept` the person's own files of this
+    format (other names, or a library name with other contents): they are never removed, the line only counts them (NEW). The box is always the person's to change."""
+    wanted = icon_names(one)
+    source, target = icon_source(one), icon_line_folder(project, one)
+    if clean_path(project) == ZYGOTE_ROOT:                          # Zygote's own folder (the read-only view) carries the whole library in app_tree/assets: every line is ticked
+        out = dict(present=True, state='checked', enabled=False, count=0, names=[], have=list(wanted), free=[], kept=[])
+        out['tip'] = f'Zygote carries the whole library ({len(wanted)} files) in app_tree/assets; a project ticks it to bring it to its workbench.'
+        return out
+    have = [name for name in wanted if (target / name).is_file()]
+    missing = [name for name in wanted if name not in have]
+    free = [name for name in have if filecmp.cmp(source / name, target / name, shallow=False)]
+    suffix = one.get('suffix', '.ico')
+    own = [path.name for path in sorted(target.iterdir()) if path.is_file() and path.suffix.lower() == suffix and path.name not in free] if target.is_dir() else []
+    state = 'unchecked' if not have else 'checked' if not missing else 'partial'
+    out = dict(present=not missing and bool(have), state=state, enabled=True, count=len(missing), names=missing, have=have, free=free, kept=own)
+    place = f'{LIBRARY_ROOTS[suffix]}\\'
+    if own:
+        out['stamp'] = f'{len(own)} YOURS'
+    if not have:
+        out['tip'] = f'Ticking brings the whole library ({len(wanted)} files) into {place} on the workbench.'
+    elif not missing:
+        out['tip'] = f'All {len(wanted)} are in {place}. Unticking removes them (to the recycle bin of the project).'
+    else:
+        shown = ', '.join(missing[:6]) + (f' and {len(missing) - 6} more' if len(missing) > 6 else '')
+        out['tip'] = f'{len(have)} of {len(wanted)} are in {place}. Ticking adds the rest: {shown}. Unticking removes the ones that are there.'
+    if own:
+        out['tip'] += f' {len(own)} file{"s" if len(own) != 1 else ""} in it {"are" if len(own) != 1 else "is"} yours (not Zygote\'s): they stay, and so does the folder.'
+    return out
+
+
+def layout_state(project, read_only=False):
     """Every standard item with what this project has, for the panel on Update project's core. [] for Zygote's own folder and for a project that still keeps the older layout
     (that one is moved first). Each entry: the layout file's fields plus present, state ('checked' | 'unchecked' | 'partial'), enabled (the person may change the box),
     tip (the hover text), picture, count (files that would be added: the tree, an icon line), names (the icons missing). A folder or file counts as there in any letter case."""
     project = clean_path(project)
-    if project == ZYGOTE_ROOT or is_legacy_layout(project):
+    if is_legacy_layout(project) or (project == ZYGOTE_ROOT and not read_only):          # Z 2.20.7: Zygote's own folder shows the same panel, read only
         return []
     names = {path.name.lower(): path for path in project.iterdir()}
     out = []
     for one in standard_layout():
         entry = dict(one, count=0, names=[], picture=layout_picture_for(one), tip=one.get('tip', ''))
         required = bool(one.get('required'))
-        if one['kind'] == 'tree':
+        if one['kind'] == 'fixed':
+            there = one['key'].lower() in names
+            entry.update(present=there, state='checked', enabled=False)
+        elif one['kind'] == 'carry':
+            there, state, enabled, note = carry_state(project, one['what'])
+            entry.update(present=there, state=state, enabled=enabled, tip=entry['tip'] + note)
+        elif one['kind'] == 'tree':
             entry['names'] = tree_files_missing(project)
             entry['count'] = len(entry['names'])
             entry.update(present=not entry['count'], state='checked', enabled=False)
@@ -4671,37 +5992,14 @@ def layout_state(project):
             if not there:
                 entry['tip'] += ' It will be added when you press Continue.'
         elif one['kind'] == 'icons':
-            wanted = icon_names(one)
-            target = icons_dir(project)
-            have = [name for name in wanted if (target / name).exists()]
-            missing = [name for name in wanted if name not in have]
-            used = icons_in_use(project)
-            kept = list(have) if '*' in used else [name for name in have if name in used]
-            free = [name for name in have if name not in kept]
-            if not have:
-                state = 'checked' if one['default'] else 'unchecked'
-            else:
-                state = 'checked' if not missing else 'partial'
-            entry.update(present=not missing, state=state, enabled=bool(missing or free or not have), count=len(missing), names=missing, have=have, kept=kept, free=free)
-            why = used.get('*') or ''
-            if kept:
-                entry['stamp'] = 'IN USE' if not free else 'SOME IN USE'
-                shown = ', '.join(f'{name} ({used.get("*") or used[name]})' for name in kept[:8]) + (f' and {len(kept) - 8} more' if len(kept) > 8 else '')
-                entry['tip'] = (f'{"All" if not free else "Some"} of these icons are in use and stay: {shown}. ' +
-                                ('Unticking moves only the ones not in use to the recycle bin.' if free else 'It cannot be unticked.'))
-            elif not missing:
-                entry['tip'] = f'All {len(wanted)} are there. Unticking moves them to the recycle bin of the project (only the files with these names; yours with other names stay).'
-            if missing:
-                shown = ', '.join(missing[:6]) + (f' and {len(missing) - 6} more' if len(missing) > 6 else '')
-                entry['tip'] = (entry['tip'] + ' ' if kept else '') + (f'{len(have)} of {len(wanted)} are there. Ticking adds: {shown}. A file with the same name is never replaced. ' +
-                                                                      ('Unticking moves the ones that are there and not in use (by name) to the recycle bin of the project.' if free else ''))
+            entry.update(icon_line_state(project, one))
         else:
-            folder = names.get(one['key'].lower())
-            if folder is None or not folder.is_dir():
+            folder = layout_folder(project, one, names)
+            if folder is None:
                 entry.update(present=False, state='checked' if (one['default'] or required) else 'unchecked', enabled=not required)
             else:
                 removable = folder_removable(folder, LAYOUT_NOTES / f'{one["key"]}.README.md')
-                reason = '' if required else folder_in_use(project, one['key'])
+                reason = folder_in_use(project, folder.relative_to(project).as_posix())
                 entry.update(present=True, state='checked', enabled=not required and not reason, modified=not removable, in_use=reason)
                 if reason:
                     entry['stamp'] = 'IN USE'
@@ -4711,6 +6009,10 @@ def layout_state(project):
                                      else f' It holds {len(list(folder.iterdir()))} item(s) that are yours: it will not be removed, you remove it by hand.')
         if required:
             entry['stamp'] = 'REQUIRED'
+        elif one.get('recommended') and not entry.get('stamp'):
+            entry['stamp'] = 'RECOMMENDED'                       # Z 2.20.9 (Luis): the yellow word on what Zygote recommends for a new project (the data says which: "recommended" in standard_layout.json)
+        if read_only:
+            entry['enabled'] = False
         out.append(entry)
     return out
 
@@ -4723,19 +6025,36 @@ def apply_layout(project, add, remove):
     done, refused = [], []
     for one in layout_state(project):
         key = one['key']
+        if one['kind'] == 'fixed':
+            if not one['present']:
+                (project / key).mkdir()                                  # Z 2.20.7: the zip folder is part of every project's shape, there from the start
+                done.append(f'{key}\\ added')
+            continue
+        if one['kind'] == 'carry':
+            line, refusal = apply_carry(project, one, key in add, key in remove)
+            if line:
+                done.append(line)
+            if refusal:
+                refused.append(refusal)
+            continue
         if key in remove and one['present'] and one['kind'] == 'folder' and not one.get('required'):
-            folder = next(path for path in project.iterdir() if path.name.lower() == key.lower())
+            folder = layout_folder(project, one)
             if one.get('in_use'):
                 refused.append(f'Could not remove {key}: it is in use ({one["in_use"]}).')
             elif one.get('modified'):
-                refused.append(f'Could not remove {key}: it has been modified. Remove it by hand if you want.')
+                old_place = ' It is the OLD place: this folder now lives in ' + one['home'] + ' (the housekeeper moves old ones).' if one.get('home') and folder.parent == project else ''
+                refused.append(f'Could not remove {key}: it has been modified. Remove it by hand if you want.{old_place}')
             else:
                 trash_path(project, folder)
                 done.append(f'{key}\\ removed (it is in the recycle bin)')
         elif key in remove and one['kind'] == 'icons' and one.get('free'):
+            folder = icon_line_folder(project, one)
             for name in one['free']:
-                trash_path(project, icons_dir(project) / name)
-            kept = f'; {len(one["kept"])} in use stay' if one.get('kept') else ''
+                trash_path(project, folder / name)
+            kept = f'; {len(one["kept"])} of yours stay' if one.get('kept') else ''
+            if not any(folder.iterdir()):
+                folder.rmdir()                                           # Z 2.20.25.2 (Luis): a library folder that is empty is not kept: the workbench stays clean
+                kept += '; the empty folder is gone'
             done.append(f'icons: {len(one["free"])} moved to the recycle bin ({one["label"]}){kept}')
         elif (key in add or one.get('required')) and not one['present']:
             if one['kind'] == 'tree':
@@ -4748,14 +6067,15 @@ def apply_layout(project, add, remove):
                 (project / key).write_text(start_here_text(project, project_name(project), read_version(project) or ''), encoding='utf-8')
                 done.append(f'{key} added')
             elif one['kind'] == 'icons':
-                target = icons_dir(project)
-                target.mkdir(parents=True, exist_ok=True)
+                target = icon_line_folder(project, one)
+                if one['names']:
+                    target.mkdir(parents=True, exist_ok=True)
                 for name in one['names']:
-                    shutil.copy2(ICON_SET / name, target / name)
+                    shutil.copy2(icon_source(one) / name, target / name)
                 done.append(f'icons: {len(one["names"])} added ({one["label"]})')
             else:
-                folder = project / key
-                folder.mkdir()
+                folder = layout_home_path(project, one)
+                folder.mkdir(parents=True)
                 note = LAYOUT_NOTES / f'{key}.README.md'
                 if note.is_file():
                     (folder / 'README.md').write_bytes(note.read_bytes())
@@ -4880,9 +6200,10 @@ def entry_data():
     try:
         data = json.loads(Path(ENTRY_DATA).read_text(encoding='utf-8'))
         names, folders, history = list(data['names']), list(data['folders']), int(data['history'])
+        extra = {key: data[key] for key in ('signatures', 'scan_folders', 'scan_suffixes', 'scan_max_files', 'scan_head_bytes', 'own_entry', 'starter', 'starter_language', 'starter_blank', 'starter_files', 'starter_top')}
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise ZygoteError(f'{ENTRY_DATA} is missing or wrong ({error}). It lists the likely startup files, their folders and the history size.') from error
-    return {'names': names, 'folders': folders, 'history': history}
+        raise ZygoteError(f'{ENTRY_DATA} is missing or wrong ({error}). It lists the likely startup files, their folders, the scan signatures and the history size.') from error
+    return {'names': names, 'folders': folders, 'history': history, **extra}
 
 
 def entry_candidates(project):
@@ -4890,7 +6211,73 @@ def entry_candidates(project):
     or an environment). Relative paths with forward slashes. Zygote only lists; nothing is chosen or saved here."""
     root = clean_path(project)
     data = entry_data()
-    return [(folder + '/' if folder else '') + name for folder in data['folders'] for name in data['names'] if (root / folder / name).is_file()]
+    named = [(folder + '/' if folder else '') + name for folder in data['folders'] for name in data['names'] if (root / folder / name).is_file()]
+    return named + [one for one in scan_entries(root) if one not in named]
+
+
+def scan_entries(root):
+    """Z 2.19.126.87 (Luis): the little scanner. Reads the first part of the code files in the scan folders (entry_names.json) for a startup signature such as
+    `if __name__ == '__main__'`. Relative paths, sorted, bounded by scan_max_files; unreadable files are skipped (they are not candidates). No process, no file written."""
+    data = entry_data()
+    found, seen = [], 0
+    for folder in data['scan_folders']:
+        base = Path(root) / folder
+        if not base.is_dir():
+            continue
+        for path in sorted(one for one in base.iterdir() if one.is_file() and one.suffix in data['scan_suffixes']):
+            seen += 1
+            if seen > data['scan_max_files']:
+                return found
+            try:
+                head = path.read_bytes()[:data['scan_head_bytes']].decode('utf-8', 'replace')
+            except OSError:
+                continue
+            if any(mark in head for mark in data['signatures']):
+                found.append(path.relative_to(root).as_posix())
+    return found
+
+
+def scan_folder_entries(folder):
+    """The same scan on a folder that is not a project yet (the dropped code): the names found, relative to that folder."""
+    return scan_entries(clean_path(folder))
+
+
+def starter_text(files=None):
+    """Z 2.20.12 (Luis): the words in a new project's starter main.py. Blank: it says blank and asks to hook up a chatbot and say what to build. Dropped files (a list of the names, or (count, names)):
+    "let's build with the files you gave me", the names (the first ten, and it says so when there are more), and the same ask. A docstring only: nothing in it runs."""
+    data = entry_data()
+    if not files:
+        return data['starter_blank']
+    count, names = files
+    top = data['starter_top']
+    shown = names[:top]
+    more = f', the first {top} are listed' if count > len(shown) else ''
+    return data['starter_files'].format(count=f'{count:,}', top=more, names='\n'.join('  ' + one.replace('"', "'").replace('\\', '/') for one in shown))
+
+
+def give_entry_point(project, suggested=(), files=None):
+    """Z 2.19.126.87 (Luis): a NEW project sets its own entry point so the Runtime settings show one at once. Dropped code: the first suggestion that is a file in the project. Otherwise a small
+    starter file (entry_names.json: own_entry, starter) is written where none exists, and that is the entry. Saved for Runtime only when Runtime has none. Returns the entry."""
+    data = entry_data()
+    root = clean_path(project)
+    entry = next((one for one in suggested if (root / one).is_file()), '')
+    if not entry:
+        entry = data['own_entry']
+        target = root / entry
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(starter_text(files), encoding='utf-8')                # Z 2.20.12: blank or about the dropped files
+    from functional import languages                           # Z 2.19.126.88: the starter's language is picked, so its runner is known and the settings are filled in
+    language, runner = '', ''
+    if data['starter_language'] in languages.offered(project):
+        language = languages.set_language(project, data['starter_language'])
+        found = languages.real_runners(language, project=project)
+        runner = found[0] if found else ''
+    if not run_settings(project, 'runtime')['entry']:
+        current = run_settings(project, 'runtime')
+        set_run_settings(project, 'runtime', current['runner'] or runner, entry, current['args'])
+    remember_run(project, entry, {})
+    return entry
 
 
 def run_all(project):
@@ -5315,6 +6702,16 @@ def adopt_license_file(project, source):
     return LICENSE_FILE
 
 
+def new_project_base(folder):
+    """Z 2.20.2 (Luis): the folder a new project is offered in: NEXT TO the project that is open (or that Zygote was started in), never inside it. `folder` is that project, or a folder inside one
+    (the walk up finds the nearest one that has .zygote); the answer is its parent. A folder that is in no project is offered as it is."""
+    folder = clean_path(folder)
+    for one in [folder, *folder.parents]:
+        if (one / DOT).is_dir():
+            return one.parent
+    return folder
+
+
 def check_new_project(parent, name):
     """The folder a new project would be: parent/name. The name must be a plain folder name and the folder must not be there already (nothing is ever overwritten)."""
     parent = Path(parent)
@@ -5342,16 +6739,31 @@ def create_project(parent, name, record, code=None):
             record.update(type='Custom', file=adopt_license_file(folder, source))
         save_license(folder, record)
         write_license_file(folder, record)
-        copy_icon_set(folder)
         update_core(folder)                                        # the project starts with its own copy of this Zygote: its first open asks nothing
         give_languages(folder)                                     # Z 2.19.126.52: and its own language files, so a new project can set its languages
         give_optional_folders(folder)                              # Z 2.19.126.52: every optional folder of the standard layout (Libs, extras, examples, test_files ...) is made, empty
+        give_default_icon(folder)                                  # Z 2.20.25.2 (Luis): the product's icons folder starts with the default icon only
         if code:
             hold_existing_code(folder, code)                       # Z 2.19.126.54: the dropped code, zipped, waits in the project for the chat
+        give_entry_point(folder, files=dropped_listing(code if isinstance(code, (list, tuple)) else [code]) if code else None)       # Z 2.19.126.87: the new project names its own entry point (main.py) and Runtime shows it; Z 2.20.12: its words say blank, or name the files given
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)                  # a half-made project is not left behind
         raise
     return clean_path(folder)
+
+
+def give_default_icon(project):
+    """Z 2.20.25.2 (Luis): a NEW project's app_tree/assets/icons holds one file, the default icon (Zygote's own zygote.ico: the stamped Zygote on white), and it is the project's program icon until the person picks
+    another (a pick is copied in beside it). The icon library is not given: it comes only with the ticks in Configuration > IDE settings. A project that already has that file keeps it."""
+    target = icons_dir(project) / ICON_FILE.name
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ICON_FILE, target)
+    state = load_state(project)
+    if not state.get('icon'):
+        state['icon'] = target.relative_to(clean_path(project)).as_posix()
+        save_state(project, state)
+    return target
 
 
 def give_languages(project):
@@ -5602,7 +7014,7 @@ class TestStream:
 
 # ---- the folder view's own file operations (no Qt in here: a window, or later a web page, calls these) ---------------------
 TRASH_REL = '.zygote/user/trash'
-PROTECTED_FILES = ('START_HERE.md',)                       # blue files at the project's top, next to zip: never thrown away by accident (a build ZIP still updates them)
+PROTECTED_FILES = ('START_HERE.md', 'Launch_Project.py')                       # blue files at the project's top, next to zip: never thrown away by accident (a build ZIP still updates them)
 EDITABLE_SYSTEM_FILES = ('.gitignore', '.gitmodules')       # right after the blue files, shown green: the person may open and edit them (.gitignore is never deleted)
 SYSTEM_TOP = ('.zygote', '.git', 'zip', 'downloads', '.gitignore') + PROTECTED_FILES      # what belongs to Zygote's own structure, not to the person's work
 
@@ -5646,7 +7058,7 @@ def folder_picture(project, path):
 
 def layout_picture(name):
     """The picture that stands for a top-level name (any letter case), else None. The one table: the Workbench and the standard-layout panel use it."""
-    names = {TREE: APP_TREE_ICON, 'app': SOURCE_ICON, 'libs': BRICKS_ICON, 'extras': EXTRAS_ICON, 'deploy': DEPLOY_ICON, 'downloads': DOWNLOADS_ICON, 'start_here.md': START_HERE_ICON}
+    names = {TREE: APP_TREE_ICON, 'app': SOURCE_ICON, 'libs': BRICKS_ICON, 'extras': EXTRAS_ICON, 'app_tree/extras': EXTRAS_ICON, 'app_tree/temp': THERMOMETER_ICON, 'deploy': DEPLOY_ICON, 'setup': SETUP_ICON, 'downloads': DOWNLOADS_ICON, 'temp': THERMOMETER_ICON, 'zip': ZIP_FOLDER_ICON, '.git': GIT_FOLDER_ICON, '.zygote': ZYGOTE_FOLDER_ICON, 'tools': TOOLS_ICON, 'commands': TOOLS_ICON, 'stems': STEMS_ICON, 'app_tree/stems': STEMS_ICON, 'test_files': TEST_ICON, 'start_here.md': START_HERE_ICON, ICONS_REL.lower(): ICONS_FOLDER_ICON, 'app_tree/assets/png': ICONS_PNG_ICON, 'app_tree/assets/svg': ICONS_SVG_ICON}
     return names.get(str(name).lower())
 
 
@@ -5661,6 +7073,27 @@ def is_log_file(project, path):
     """A file of the project's logs folder (.zygote/logs): green and deletable (Z 2.19.91), the way the files of zip are yellow and deletable. Never locked, moved or copied (is_working stays False). Its README.md stays."""
     rel = project_relative(project, path)
     return bool(rel) and rel.startswith('.zygote/logs/') and rel.count('/') == 2 and not rel.endswith('/README.md') and Path(path).is_file()
+
+
+TRASH_PREVIEW_FILES = 5                                         # Z 2.19.126.75: a non-empty folder thrown away shows this many of its files, then an ellipsis
+
+
+def folder_preview(folder, limit=TRASH_PREVIEW_FILES):
+    """Z 2.19.126.75 (Luis, 2026-12-09, the recycle bin guard): ([the first `limit` files of a folder, as paths relative to it, in name order], more) for a folder that holds something; ([], False) for an empty
+    folder or a file. `more` is True when there are more files than shown. Folders only hold files in the list; an empty sub-folder counts as nothing."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return [], False
+    names = []
+    try:
+        for found in sorted(folder.rglob('*'), key=lambda one: str(one).lower()):
+            if found.is_file():
+                names.append(found.relative_to(folder).as_posix())
+                if len(names) > limit:
+                    break
+    except OSError:
+        return names[:limit], len(names) > limit
+    return names[:limit], len(names) > limit
 
 
 def can_trash(project, path):
@@ -5701,6 +7134,8 @@ def can_create_in(project, folder):
     if project_relative(project, folder) == '':
         return True
     rel = project_relative(project, folder)
+    if rel and rel.replace('\\', '/').split('/')[0].lower() == DOWNLOADS_NAME:
+        return True                                            # Z 2.20.11 (Luis): the person may drop and paste a ZIP into downloads (and the chats' folders in it): that is where a ZIP waits for the chat's Pull. The folders stay blue and are never trashed.
     return can_trash(project, folder) or (bool(rel) and is_structure_folder(rel) and rel.startswith('app_tree') and is_working(project, folder))      # Z 2.19.126.47: the blue app_tree folders are never trashed, but the person still makes files in them
 
 
@@ -5856,13 +7291,24 @@ def copy_clashes(sources, folder):
     return [Path(source).name for source in sources if (Path(folder) / Path(source).name).exists()]
 
 
+def refusal_reason(project, folder):
+    """Z 2.20.1 (Luis): why nothing can be copied or made in this folder, in plain words (a refused drop or paste says it). One text for every place that refuses."""
+    folder = Path(folder)
+    rel = project_relative(project, folder)
+    if not folder.is_dir():
+        return f'Nothing can be copied into {folder.name}: it is not a folder.'
+    if rel == TREE:
+        return 'Nothing can be dropped into app_tree itself: it is Zygote\'s own tree. Drop into one of the folders inside it, or into app. (Green items can still be moved into app_tree.)'
+    return f'Nothing can be copied into {folder.name}: it belongs to Zygote. Open a folder you work in first.'
+
+
 def copy_in_from_outside(project, sources, folder, overwrite=False):
     """Things dropped from the desktop or Explorer, copied into the folder (a folder where the person works, never .zygote, .git, zip or a blue folder). A name that is taken goes under a free name
     ("a - Copy.txt"); with overwrite=True (Z 2.19.126.17, the person's answer in the one dialog) the item that is there goes to the recycle bin first, so nothing is lost, and the dropped one takes the name.
     Nothing is moved or removed at the source. Returns the new paths."""
     folder = Path(folder)
     if not can_create_in(project, folder):
-        raise ZygoteError(f'Nothing can be copied into {folder.name}: it belongs to Zygote. Open a folder you work in first.')
+        raise ZygoteError(refusal_reason(project, folder))
     made = []
     for source in map(Path, sources):
         if not source.exists():
@@ -5989,3 +7435,237 @@ def read_ahead_plan(project, shown, limit=60):
 def is_editable_system_file(rel):
     """True for .gitignore and .gitmodules at the project's top: shown green, the person may edit them."""
     return rel in EDITABLE_SYSTEM_FILES
+
+
+# ---- Z 2.20.5: the new-project panel's default name, and the README that each commit keeps up --------------------------------------------------
+def default_project_name(parent):
+    """project_1, project_2 ... the first name that is not taken in the folder the project is made in (Luis)."""
+    parent, number = Path(parent), 1
+    while (parent / f'project_{number}').exists():
+        number += 1
+    return f'project_{number}'
+
+
+def readme_block(project):
+    """The head of the README: the project's name, its version and its license (one line each). Z 2.20.25.2 (Luis): no "This version" section: the release notes stay in their own file."""
+    project = Path(project)
+    record = license_record(project)
+    lines = [f'# {project_name(project)}', '', f'Version: {read_version(project) or "?"}']
+    if record and record.get('type') and record['type'] != '(none)':
+        lines.append(f'License: {record["type"]}')
+    return '\n'.join(lines) + '\n\n'
+
+
+README_MODEL = zpath(ZYGOTE_ROOT, 'assets', 'readme_model.md')       # Z 2.20.25 (Luis): the model every project's README is stamped from (Zygote's own README is this model filled in); data, edit the file
+GENERIC_ABOUT = '{project} is \u2026 (this line is yours to fill in: say what the project does and how to run it; Project settings > Project description writes it for you).'
+DESCRIPTION_AUTO_NOTE = 'Auto-summarized from the code by Zygote: these are not the author\'s words.'
+DESCRIPTION_REVIEW_TITLE = 'THIS WAS GENERATED FROM THE CODE SCAN. PLEASE REVIEW.'      # the title over the box in Project settings while the text is the scan's
+SCAN_LIMIT = 400                                                   # the most files the code scan looks at: one pass, no process, nothing is run
+
+
+def project_description(project):
+    """(text, auto): the project's description as saved (Project settings > Project description) and whether it is still the code scan's (not reviewed by the person). ('', False) when none."""
+    state = load_state(project)
+    text = str(state.get('description') or '').strip()
+    return text, bool(text and state.get('description_auto'))
+
+
+def set_project_description(project, text, auto=False):
+    """Save the description (it travels with the project). `auto` stays True only for the scan's own text that the person has not edited. An empty text clears both."""
+    state = load_state(project)
+    text = str(text or '').strip()
+    state['description'] = text
+    state['description_auto'] = bool(text and auto)
+    save_state(project, state)
+
+
+def scan_description(project):
+    """Z 2.20.25 (Luis): ONE pass over the project's source that condenses what it does into a sentence or two, for the person to review: the first words of the docstring of the entry
+    point (else of the first files that have one), and how many files of each type the source has. Reads the files of app\\ only (nothing is run, no process, no timer). '' when there is no source."""
+    import ast
+    project = clean_path(project)
+    top = project / 'app'
+    if not top.is_dir():
+        return ''                                                   # a Zygote project keeps its program in app\\: with none there is nothing to summarize (the root files are Zygote's own)
+    files = []
+    for path in sorted(top.rglob('*')):
+        if len(files) >= SCAN_LIMIT:
+            break
+        if path.is_file() and not any(part.startswith('.') or part == '__pycache__' for part in path.relative_to(project).parts):
+            files.append(path)
+    types = {}
+    for path in files:
+        if path.suffix and path.suffix.lower() not in ('.md', '.txt', '.json', '.png', '.svg', '.ico', '.zip'):
+            types[path.suffix.lower()] = types.get(path.suffix.lower(), 0) + 1
+    if not types:
+        return ''
+    entry = str(load_state(project).get('entry') or '')
+    ordered = [project / entry] if entry and (project / entry).is_file() else []
+    ordered += sorted((path for path in files if path.suffix.lower() == '.py' and path not in ordered), key=lambda one: (one.name not in ('main.py', '__main__.py', 'app.py'), len(one.relative_to(project).parts), str(one)))
+    said = ''
+    for path in ordered[:8]:
+        try:
+            doc = ast.get_docstring(ast.parse(path.read_text(encoding='utf-8')))
+        except (OSError, SyntaxError, ValueError):
+            doc = None
+        if doc:
+            said = ' '.join(doc.split('\n\n')[0].split())
+            said = said[:300].rstrip() + ('…' if len(said) > 300 else '')
+            break
+    counts = ', '.join(f'{count} {kind} file{"s" if count != 1 else ""}' for kind, count in sorted(types.items(), key=lambda one: (-one[1], one[0]))[:4])
+    return (said + ' ' if said else '') + f'The source has {counts}.'
+
+
+REVISE_ASK = ('Please fix the spelling and wording of this project description. Keep its meaning and its length about the same, and add nothing. '
+              'Answer with the revised text only, between a line that says BEGIN REVISED and a line that says END REVISED.\n\n{text}')
+REVISE_TALK = ('Please help me write the description of this project for its README. It should open with the words "{name} is" and say what the project does in plain terms. Talk with me first, briefly: ask me one question at a time, three at most, about the spirit of the project '
+               '(what it is for, who it is for) and how it works. If you can read the project through the connection, look at it before you ask. What I have so far is below; it may be only a thin scan of the code.\n\n{text}\n\n'
+               'When we are done, answer with the final description only, a few plain sentences with no headings, between a line that says BEGIN REVISED and a line that says END REVISED.')
+REVISE_THIN = 80                                                  # Z 2.20.25.1 (Luis): a description shorter than this, or still the code scan's, is thin: Revise using AI talks it through instead of fixing spelling
+REVISE_BLOCK = re.compile(r'^[ \t]*BEGIN REVISED[ \t]*\r?\n(.*?)\r?\n[ \t]*END REVISED[ \t]*$', re.S | re.M)
+
+
+def revise_words(text, auto=False, name='the project'):
+    """Z 2.20.25.1 (Luis): what Revise using AI sends. A thin description (nearly empty, or still the code scan's) starts a short talk about the project's intent and how it works; a written one only has
+    its spelling and wording fixed. Both end with the revised text between the two marker lines."""
+    text = str(text or '').strip()
+    return (REVISE_TALK if auto or len(text) < REVISE_THIN else REVISE_ASK).format(text=text or '(nothing yet)', name=name)
+
+
+def revised_from_page(page_text):
+    """The newest revised text in the words of a chat page (the text between the two marker lines the chatbot was asked to write), or ''. The question itself holds the markers inside a sentence,
+    never on lines of their own, so only an answer matches."""
+    found = REVISE_BLOCK.findall(str(page_text or ''))
+    return found[-1].strip() if found else ''
+
+
+def readme_about(project):
+    """The text of the README's "For humans" section: the description the person wrote; else the code scan's (labelled as such); else the plain line that says it is theirs to fill in."""
+    text, auto = project_description(project)
+    if not text:
+        text, auto = scan_description(project), True
+    if not text:
+        return GENERIC_ABOUT.format(project=project_name(project))
+    return (DESCRIPTION_AUTO_NOTE + '\n\n' if auto else '') + text
+
+
+def readme_new_text(project):
+    """Z 2.20.25 (Luis): the README a project gets when it has none: Zygote's section (name, version), then the model (what Zygote is, the part for AIs, the part for humans with the description).
+    Zygote's own README is made the same way: Zygote's README is the model."""
+    try:
+        model = README_MODEL.read_text(encoding='utf-8')
+    except OSError as error:
+        raise ZygoteError(f'The README model {README_MODEL} cannot be read ({error}). Unpack the build ZIP again.') from error
+    built = 'is built in itself: its own workbench is its first project.' if clean_path(project) == ZYGOTE_ROOT else 'is built under Zygote.'
+    return readme_block(project) + model.replace('{project}', project_name(project)).replace('{built}', built).replace('{about}', readme_about(project)).replace('{install}', readme_install(project))
+
+
+def readme_install(project):
+    """Z 2.20.25.6 (Luis): the Install section near the top of the README: Zygote (Zide) is needed first, then the project's own setup script. Zygote's own README says its Setup does the first part."""
+    scripts = '`setup\\Win11_setup.bat` (Windows), `setup/Linux_setup.sh` (Linux) or `setup/MacOS_setup.command` (macOS)'
+    if clean_path(project) == ZYGOTE_ROOT:
+        return f'Get the project from https://github.com/RedHorseVR, then run {scripts}. Setup builds the environment, puts the command `zygote` on your path and writes the variable `ZYGOTE_LOCATION`. Python 3.11 or newer is needed first.'
+    return (f'{project_name(project)} is installed with Zygote (Zide), so install Zygote first: get it from https://github.com/RedHorseVR and run its setup (it writes the variable `ZYGOTE_LOCATION`). '
+            f'Then run {scripts} in this project. The script finds Zygote, says what is missing if it cannot, and opens this project.')
+
+
+def set_readme_declined(project, declined):
+    """Z 2.20.25.8: the person's own answer to the README default (unticked at the new-project panel, or Carry README unticked): data in the project's record, so the default does not override it."""
+    state = load_state(project)
+    state['readme_declined'] = bool(declined)
+    save_state(project, state)
+
+
+def ensure_readme(project):
+    """Z 2.20.25.8 (Luis: all projects need a README, with the Install header and the project header, as a default): a project without README.md gets one made from the model, unless the person declined it.
+    Zygote's own folder has its own. Returns True when it was made."""
+    project = clean_path(project)
+    if project == ZYGOTE_ROOT or (project / 'README.md').is_file() or load_state(project).get('readme_declined'):
+        return False
+    apply_readme(project, readme_new_text(project))
+    return True
+
+
+def add_install_section(project):
+    """Z 2.20.25.7 (Luis: the README needs an Install section near the top): a project whose README.md has no "## Install" section gets one, before its first "## " section (at the end when it has none). Nothing else in the README
+    is touched; the README as it was goes to the project's recycle bin first. A project without a README.md gets nothing here (Carry README makes it). Returns True when a section was added."""
+    project = clean_path(project)
+    path = project / 'README.md'
+    if not path.is_file() or project == ZYGOTE_ROOT:
+        return False
+    text = path.read_text(encoding='utf-8')
+    if re.search(r'(?m)^## Install\b', text):
+        return False
+    block = '## Install\n\n' + readme_install(project) + '\n\n'
+    found = re.search(r'(?m)^## ', text)
+    new = text[:found.start()] + block + text[found.start():] if found else text.rstrip('\n') + '\n\n' + block.rstrip('\n') + '\n'
+    trash_path(project, path)
+    path.write_text(new, encoding='utf-8')
+    return True
+
+
+def apply_readme(project, text):
+    """Write the README (Z 2.20.25.2: only when the person asks: Carry README ticked, Create README at the new project, or Use it in Revise using AI; a commit never rewrites it)."""
+    (Path(project) / 'README.md').write_text(text, encoding='utf-8')
+
+
+def use_description(project, text):
+    """Z 2.20.25.2 (Luis): Use it: the revised text is saved as the project's description (the person's own now) and the README is rewritten right then, with or without Git. The README that was there goes
+    to the recycle bin of the project first. A project without a README.md keeps only the description (the README is made by ticking Carry README). Returns the sentence that says what was done."""
+    project = clean_path(project)
+    set_project_description(project, text, False)
+    path = project / 'README.md'
+    if not path.is_file():
+        return 'the description is saved. The project has no README.md (tick Carry README in IDE settings to make one).'
+    trash_path(project, path)
+    apply_readme(project, readme_new_text(project))
+    return 'the description is saved and README.md is rewritten (the old one is in the recycle bin).'
+
+
+def recent_projects():
+    """The folders opened before, newest first, only those still there and still Zygote projects (Z 2.20.6)."""
+    found = load_settings().get(RECENT_KEY)
+    return [one for one in (found if isinstance(found, list) else []) if isinstance(one, str) and (Path(one) / '.zygote').is_dir()]
+
+
+def recent_entries():
+    """Z 2.20.8 (Luis): every folder of the recent list, newest first, also the ones that are gone from the disk (the launcher shows those plain, and its right-click removes them)."""
+    found = load_settings().get(RECENT_KEY)
+    return [one for one in (found if isinstance(found, list) else []) if isinstance(one, str)]
+
+
+def forget_recent(folder):
+    """Take one entry off the recent list. Only the list entry: the folder on the disk is never touched."""
+    save_setting(RECENT_KEY, [one for one in recent_entries() if one != str(folder)])
+
+
+def dropped_zygote_project(paths):
+    """Z 2.20.8 (Luis): a drop on the Zygote icon that is ONE folder holding a .zygote folder is a project to open; anything else is not (None)."""
+    paths = [Path(one) for one in paths]
+    if len(paths) == 1 and paths[0].is_dir() and (paths[0] / DOT).is_dir():
+        return clean_path(paths[0])
+    return None
+
+
+def remember_project(folder):
+    """Put a folder at the top of the recent list (the scratch folder of a blank session and Zygote's own folder are never listed)."""
+    folder = str(clean_path(folder))
+    if folder == str(ZYGOTE_ROOT) or Path(folder).name.startswith(SCRATCH_PREFIX):
+        return
+    kept = [one for one in recent_projects() if one != folder]
+    save_setting(RECENT_KEY, ([folder] + kept)[:RECENT_LIMIT])
+
+
+def is_workbench_zygote():
+    """True for the Zygote that is built in itself (Luis, Z 2.20.7): its own `.zygote/core` holds nothing but a README, because the program is right here. A deployed Zygote carries its
+    program in `.zygote/core`, so the folder holds more. One fact about the folder; START_HERE.md and the notes are not read (every project has them)."""
+    core_folder = ZYGOTE_ROOT / DOT / 'core'
+    return core_folder.is_dir() and all(path.name.lower().startswith('readme') for path in core_folder.iterdir())
+
+
+def always_open_workbench():
+    return bool(load_settings().get(ALWAYS_WORKBENCH_KEY))
+
+
+def set_always_open_workbench(on):
+    save_setting(ALWAYS_WORKBENCH_KEY, bool(on))

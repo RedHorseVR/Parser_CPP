@@ -20,7 +20,7 @@ from pathlib import Path
 import shiboken6
 import bootstrap
 from PySide6.QtCore import QSize, QEvent, QObject, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QKeyEvent
+from PySide6.QtGui import QAction, QColor, QIcon, QImage, QKeyEvent
 from PySide6.QtWidgets import QComboBox, QMenu, QWidgetAction, QStackedLayout, QApplication, QCheckBox, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -30,13 +30,15 @@ from ui_ux.chatbot_setup import ChatbotSetup
 from ui_ux.callout import LitHint
 from ui_ux.chat_buttons import ChatButtons
 from ui_ux.red_x import open_dot_icon, red_x_icon
-from functional import clues, merge_test, page_parser, page_scrub, rebase
+from functional import clues, languages, merge_test, page_parser, page_scrub, rebase
 from ui_ux.card_finder import CardFinder
 from ui_ux.run_bar import RunBar
+from ui_ux.show_url import ShowUrlPanel
 from ui_ux.word_hold import WordHold
 from ui_ux.resolver_dialog import ResolverDialog
 from ui_ux.merge_view import MergeView
 from ui_ux.card_overlay import CardOverlay
+from ui_ux.loading_eye import LoadingEye
 from ui_ux.project_watcher import ProjectWatcher
 from functional.mute import make_muter
 from ui_ux.shell_tabs import TabColored
@@ -95,6 +97,7 @@ HANDOFF_FROM_UNSTAMPED = 'From {main} for another project'
 HANDOFF_BUTTON_BUBBLE = HANDOFF_TITLE + '\n{origin} wants to send something to {target}'      # the button's bubble: nothing else
 HANDOFF_NONE = 'No handoff from your chatbot yet. A handoff is a file whose name starts with HANDOFF.'
 PULL_REQUEST_LABEL = 'Pull request'                 # Z 2.19.126.30: the pull button reads this while it is yellow (the newest ZIP card is newer): the chatbot is asking for a pull
+FIRST_PAINT = '#1e1e1e'                            # Z 2.19.126.79: what the page shows before its own page paints
 GET_ZIP_LABEL = 'Pull ZIP'                           # the labels of the buttons: changed here, in this one place
 MAIN_NAME = 'Main'                                  # Z 2.19.114: what the main chat's bar says
 SEND_ZIP_LABEL = 'Push ZIP'
@@ -492,19 +495,23 @@ HANDOFF_SCRIPT = r'''(function () {
   function holdsFile(root) {                                                    // Z 2.19.105: only a FILE card counts, never the chatbot's talk: the box says 'Document' or holds a download control
     return (root.textContent || '').indexOf('Document') >= 0 || !!root.querySelector('[download], [aria-label*="ownload" i], [title*="ownload" i]');
   }
-  function cards() {                                                            // every text that is a handoff file name, with the box of its card (the nearest box above it that holds a control)
+  function isHandoff(text) { return named.test(text) && !/\.zip$/i.test(text); }
+  function plain(text) { return String(text).toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[\s_\-.]+/g, ' ').trim(); }      // Z 2.19.126.71: a card shows a title or a file name: both are the same words without the extension, underscores and dashes
+  function isNamed(wanted) { var want = plain(wanted); return function (text) { return plain(text) === want; }; }
+  function cards(match) {                                                       // every text that is a file name the question accepts (default: a handoff), with the box of its card (the nearest box above it that holds a control)
+    match = match || isHandoff;
     var found = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), node;
     while ((node = walker.nextNode())) {
       var text = (node.nodeValue || '').trim();
-      if (text.length > 120 || !named.test(text) || /\.zip$/i.test(text)) { continue; }
+      if (text.length > 120 || !match(text)) { continue; }
       var root = node.parentElement;
       for (var up = 0; root && up < 8 && !root.querySelector('a, button, [role="button"]'); up++) { root = root.parentElement; }
       if (root && (root.textContent || '').length <= 200 && holdsFile(root)) { found.push({root: root, name: text}); }
     }
     return found;
   }
-  function newest() {                                                           // the lowest card on the page is the newest
-    var all = cards(), best = null;
+  function newest(match) {                                                      // the lowest card on the page is the newest
+    var all = cards(match), best = null;
     for (var i = 0; i < all.length; i++) {
       if (!best || all[i].root.getBoundingClientRect().top + window.scrollY >= best.root.getBoundingClientRect().top + window.scrollY) { best = all[i]; }
     }
@@ -589,23 +596,28 @@ HANDOFF_SCRIPT = r'''(function () {
     return {found: true, name: card.name, pressed: false, rightclick: true, seen: false, how: 'menu', probe: chain.probe, before: before};
   }
   window.__zygoteHandoff = {
-    go: function () {                                                           // Zygote decided: this handoff is taken. Scroll to it and press its download (hover first when it is drawn only on mouse-over)
-      var card = newest();
-      if (!card) { return {found: false}; }
-      card.root.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
-      var done = pressIt(card);
-      if (!done.pressed) { hover(card.root); done = pressIt(card); }
-      if (done.pressed) { return {found: true, name: card.name, pressed: true, label: done.label || '', seen: true, how: 'finder'}; }
-      var chain = reach(card);                                                  // Z 2.19.92: the finder did not see it; look in every box above the title
-      if (chain.named) { chain.named.click(); return {found: true, name: card.name, pressed: true, label: chain.label(chain.named), seen: true, how: 'label', probe: chain.probe}; }
-      return rightClick(card, chain);                                           // Z 2.19.94: no control at all: ask the card's own right-click menu for its Download (no guessing at icons)
-    },
+    go: function () { return take(newest()); },                                 // Zygote decided: the newest handoff is taken
+    fetch: function (wanted) { return take(newest(isNamed(wanted)), true); },         // Z 2.19.126.71: the MCP download command: the card of the file the chatbot named is taken the same way
     look: function () {                                                         // a fresh scan at press time: the page is read NOW, not from what an earlier scan told
       scan();
       var card = newest();
       return {name: card ? card.name : null};
     }
   };
+  function take(card, local) {                                                  // scroll to the card and press its download (hover first when it is drawn only on mouse-over); `local`: the download control INSIDE this card's own boxes first (a named file must never press another card's download)
+    if (!card) { return {found: false}; }
+    card.root.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+    if (local) {
+      var near = reach(card);
+      if (near.named) { near.named.click(); return {found: true, name: card.name, pressed: true, label: near.label(near.named), seen: true, how: 'card'}; }
+    }
+    var done = pressIt(card);
+    if (!done.pressed) { hover(card.root); done = pressIt(card); }
+    if (done.pressed) { return {found: true, name: card.name, pressed: true, label: done.label || '', seen: true, how: 'finder'}; }
+    var chain = reach(card);                                                  // Z 2.19.92: the finder did not see it; look in every box above the title
+    if (chain.named) { chain.named.click(); return {found: true, name: card.name, pressed: true, label: chain.label(chain.named), seen: true, how: 'label', probe: chain.probe}; }
+    return rightClick(card, chain);                                           // Z 2.19.94: no control at all: ask the card's own right-click menu for its Download (no guessing at icons)
+  }
   function mark(text) { return text.indexOf('HANDOFF') >= 0; }
   new MutationObserver(function (changes) {
     for (var i = 0; i < changes.length; i++) {
@@ -660,6 +672,7 @@ MIC_OFF_SCRIPT = 'window.__zygoteMic ? window.__zygoteMic(false) : -1'
 MIC_ON_SCRIPT = 'window.__zygoteMic ? window.__zygoteMic(true) : -1'
 HANDOFF_LOOK_SCRIPT = 'JSON.stringify(window.__zygoteHandoff ? window.__zygoteHandoff.look() : {name: null})'
 HANDOFF_GO_SCRIPT = 'JSON.stringify(window.__zygoteHandoff ? window.__zygoteHandoff.go() : {found: false})'
+FETCH_SCRIPT = 'JSON.stringify(window.__zygoteHandoff ? window.__zygoteHandoff.fetch(__NAME__) : {found: false})'      # Z 2.19.126.71: the MCP download command: the card of the file the chatbot named
 
 
 def handoff_script():
@@ -750,11 +763,13 @@ FOLLOW_SCRIPT = r'''(function () {
   }).observe(document.body, {childList: true, subtree: true, characterData: true});
   window.__zygoteFollow = {
     bottom: function () { paused = false; var el = biggest(); cache = el; found = Date.now(); if (el) { settle(el); } tell(); },
+    top: function () { paused = true; var el = biggest(); cache = el; found = Date.now(); if (el) { el.scrollTop = 0; } tell(); },       // Z 2.19.126.83: to the top; Auto-scroll waits (paused) until the reader is at the bottom again
     set: function (on) { user = !!on; paused = false; tell(); }
   };
 })()'''
 FOLLOW_SET_SCRIPT = 'if (window.__zygoteFollow) { window.__zygoteFollow.set(__ON__); }'
 GO_BOTTOM_SCRIPT = 'if (window.__zygoteFollow) { window.__zygoteFollow.bottom(); }'
+GO_TOP_SCRIPT = 'if (window.__zygoteFollow) { window.__zygoteFollow.top(); }'       # Z 2.19.126.83: the right-click item "Go to the top of the page", and every page load (a small chat window used to land on the footer)
 
 # Type words into the page's box (the finder's box kind puts the cursor there) and say whether it worked. WAIT: the box may come later (sign-in): it waits for the page to change, once.
 TYPE_SCRIPT = '(function () {\n  var find = ' + FINDER + ', text = __TEXT__, host = __HOST__, wait = __WAIT__;\n' + r'''
@@ -855,6 +870,15 @@ ATTACH_SCRIPT = '(function () {\n  var name = __NAME__, data = __DATA__;\n' + r'
   watcher.observe(document.body, {childList: true, subtree: true, characterData: true});
 })()'''
 
+REVISED_WATCH_SCRIPT = r'''(function () {
+  window.__zygoteRevisedWatcher && window.__zygoteRevisedWatcher.disconnect();
+  var block = /^[ \t]*BEGIN REVISED[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*END REVISED[ \t]*$/gm;
+  function count() { return document.body && document.body.textContent.indexOf('END REVISED') >= 0 ? (document.body.innerText.match(block) || []).length : 0; }
+  var before = count();
+  var watcher = window.__zygoteRevisedWatcher = new MutationObserver(function () { if (count() > before) { watcher.disconnect(); console.log('ZYGOTE_REVISED:{}'); } });
+  watcher.observe(document.body, {childList: true, subtree: true, characterData: true});
+})()'''          # Z 2.20.25.2 (Luis): armed by Revise using AI; an event of the page (no timer): it says once when a NEW answer block (more than were there when armed) is in the chat, then ends. The question itself has the two words inside a sentence, never on lines of their own
+
 PROFILES = []                                       # the profiles whose page is still alive: nothing but this list holds them until the page is gone
 
 
@@ -922,6 +946,7 @@ class ChatbotView(QWebEngineView):
     def __init__(self, panel):
         super().__init__(panel)
         self.panel = panel
+        self.url_panel = None                                    # Z 2.20.10: the Show URL panel of this view, made when first asked for
 
     def contextMenuEvent(self, event):
         menu = self.createStandardContextMenu()
@@ -929,8 +954,29 @@ class ChatbotView(QWebEngineView):
         for action in menu.actions():
             if action in drop:
                 menu.removeAction(action)
+        self.add_show_url(menu)
         self.add_items(menu)
         menu.exec(event.globalPos())
+
+    def add_show_url(self, menu):
+        """Z 2.20.10 (Luis): "Show URL" right under Reload (the page's own back, forward, reload stay as they are). One panel per view, shown again when it is already there."""
+        reload = self.page().action(QWebEnginePage.WebAction.Reload)
+        entries = menu.actions()
+        at = entries.index(reload) + 1 if reload in entries else len(entries)
+        action = QAction('Show URL', menu)
+        action.triggered.connect(self.show_url)
+        if at < len(entries):
+            menu.insertAction(entries[at], action)
+        else:
+            menu.addAction(action)
+
+    def show_url(self):
+        if self.url_panel is None:
+            self.url_panel = ShowUrlPanel(self)
+        self.url_panel.follow(self.url())
+        self.url_panel.show()
+        self.url_panel.raise_()
+        self.url_panel.activateWindow()
 
     def add_helpers(self, menu):
         """Z 2.19.92, 2.19.96: ONE builder for every chat's Chatbot helpers list. The primary: New helper chatbot first. A helper: Go to primary chatbot first, no new helper.
@@ -966,6 +1012,7 @@ class ChatbotView(QWebEngineView):
         scroll = menu.addAction('Auto-scroll', self.panel.toggle_follow)       # group 4: moving around in the chat. Two states, on by default (saved for the project)
         scroll.setCheckable(True)
         scroll.setChecked(self.panel.following)
+        menu.addAction('Go to the top of the page', self.panel.go_top)
         menu.addAction('Go to the bottom of the page', self.panel.go_bottom)
         finder = menu.addAction(texts['find_chat_label'], self.panel.find_chat)       # Ctrl+K on the page: the chatbot's own finder (a palette on Grok, the chat list on the others); grey where the site has none
         finder.setEnabled(core.site_finds_chat(self.panel.url))
@@ -1003,6 +1050,7 @@ class ChatbotPage(QWebEnginePage):
     handoff_menu_result = Signal(object)              # Z 2.19.94: the card's right-click menu was read and its Download pressed: ZYGOTE_HANDOFFMENU:{...}
     box_ready = Signal(object)                        # Z 2.19.97: the page has a box to type in (a first-connection wait): ZYGOTE_BOXREADY:{}
     seen_result = Signal(object)                      # the page now shows the ZIP's name (it took the file): ZYGOTE_SEEN:{...}
+    revised_result = Signal(object)                   # Z 2.20.25.2: the page now holds a revised block (BEGIN REVISED ... END REVISED on lines of their own): ZYGOTE_REVISED:{}
 
     def javaScriptConsoleMessage(self, level, message, line, source):
         if message.startswith('ZYGOTE_BUILD:'):
@@ -1040,6 +1088,9 @@ class ChatbotPage(QWebEnginePage):
             return
         if message.startswith('ZYGOTE_BOXREADY:'):
             self.box_ready.emit(json.loads(message[len('ZYGOTE_BOXREADY:'):]))
+            return
+        if message.startswith('ZYGOTE_REVISED:'):
+            self.revised_result.emit(json.loads(message[len('ZYGOTE_REVISED:'):]))
             return
         super().javaScriptConsoleMessage(level, message, line, source)
 
@@ -1144,6 +1195,7 @@ class ChatbotPanel(TabColored):
     handoff_forget = Signal()                         # the handoff reminder is over: the bubble over the file goes
     working = Signal(str)                             # Build ZIP has started: its own toast (the result has another)
     closed = Signal()
+    revised_waiting = Signal(object)                  # Z 2.20.25.2: a revised block is waiting in the chat (Take the answer turns yellow)
     permission_changed = Signal()                     # Z 2.19.109: Allow sending ZIP was stored here (Always): the open Chatbot settings and the other bars show it
     handoff_to_primary = Signal(object, object)       # Z 2.19.92 (a helper): (this panel, the handoff file): give it to the primary chat
     delete_wanted = Signal()                          # Z 2.19.95: a helper's right-click Delete chatbot (the main window asks, then removes it for good)
@@ -1165,6 +1217,7 @@ class ChatbotPanel(TabColored):
         self.waiting = None                                # the downloaded ZIP that waits for the Get ZIP press
         self.asking = False                                # Z 2.19.124.1: Pull ZIP's question is being typed into the chat
         self.find_automatic = False                        # Z 2.19.124.1: the search for a card was started by Zygote itself (the push request), not by the person's press
+        self.fetching = None                               # Z 2.19.126.71: the MCP download command waits here: {'done': the bridge's answer, 'pressed': the page pressed the card's download}
         self.pull_pending = False                          # Z 2.19.123.3: Pull ZIP found its card and (pressed or not) the download has not started yet
         self.handoff_name = None                           # the file name on the chat's newest handoff card (the page tells it), None when there is none
         self.rects_told = None                                  # Z 2.19.126.1: the card rectangles last written to the event log
@@ -1193,7 +1246,7 @@ class ChatbotPanel(TabColored):
         self.build_button.setToolTip(BUILD_MODE_TIP)
         self.send_button = QPushButton(SEND_ZIP_LABEL)
         self.send_button.setToolTip(SEND_ZIP_TIP)
-        self.send_button.setMinimumWidth(max(self.send_button.fontMetrics().horizontalAdvance(word) for word in (SEND_ZIP_LABEL, PUSH_REQUEST_LABEL, core.chatbot_texts()['flavor_ask_label'], core.chatbot_texts()['flavor_introduce_label'], *self.buttons.stage_words())) + 32)      # Z 2.19.123.4: the longer word 'Push request' is never cramped (only the width, nothing else of the button moves)
+        self.send_button.setMinimumWidth(max(self.send_button.fontMetrics().horizontalAdvance(word) for word in (SEND_ZIP_LABEL, PUSH_REQUEST_LABEL, core.chatbot_texts()['flavor_ask_label'], core.chatbot_texts()['flavor_introduce_label'], core.chatbot_texts()['sign_in_first_label'], *self.buttons.stage_words())) + 32)      # Z 2.19.123.4: the longer word 'Push request' is never cramped (only the width, nothing else of the button moves)
         self.word_hold = WordHold(self.send_button, self.buttons.stage_words())       # Z 2.19.126.5: the one display pause for the stage words on the push button
         self.update_button = QPushButton(UPDATE_CORE_LABEL)
         self.update_button.setToolTip(UPDATE_CORE_TIP)
@@ -1239,7 +1292,7 @@ class ChatbotPanel(TabColored):
         for button in (self.update_button, self.send_button, self.handoff_button):
             button.setFixedHeight(ToolRow.button_height())
         for button, picture in zip(self.bar_buttons[:3], BAR_PICTURES):
-            button.setIcon(QIcon(str(core.SYSTEM_ASSETS / picture)))        # hand-drawn pictures (app\\assets), word beside each
+            button.setIcon(QIcon(str(core.system_picture(picture))))        # hand-drawn pictures (app\\assets), word beside each
             high = ToolRow.button_height() - 2 * ICON_MARGIN                 # Z 2.19.61: as big as the button allows (the bar keeps its height)
             button.setIconSize(QSize(round(high * ICON_RATIO), high))
             button.setFixedHeight(ToolRow.button_height())                    # a bigger picture never makes the button (or the bar) taller
@@ -1248,7 +1301,7 @@ class ChatbotPanel(TabColored):
             bold.setBold(True)
             button.setFont(bold)
         self.build_button.setStyleSheet(f'QPushButton {{ background: {BUILD_TEAL}; color: #10201e; }} QPushButton:disabled {{ background: #cfe6e2; color: #7a8a87; }}')
-        self.update_button.setIcon(QIcon(str(core.SYSTEM_ASSETS / UPDATE_PICTURE)))      # 83: the Z with the down arrow: the core comes DOWN into the project
+        self.update_button.setIcon(QIcon(str(core.system_picture(UPDATE_PICTURE))))      # 83: the Z with the down arrow: the core comes DOWN into the project
         high = ToolRow.button_height() - 2 * ICON_MARGIN
         self.update_button.setIconSize(QSize(round(high * ICON_RATIO), high))
         self.bar.add_widget(self.chatbot_list)                # the project's chatbots: far left (Paste email is only in the right-click menu)
@@ -1280,7 +1333,9 @@ class ChatbotPanel(TabColored):
             core.adopt_old_profile(self.project, profile_url)      # the one shared profile of the builds before 115 becomes the company's (a plain rename: the sign-in stays)
         self.profile = company_profile(self.project, profile_url)
         self.page = self.make_page()
+        self.page.setBackgroundColor(QColor(FIRST_PAINT))         # Z 2.19.126.79: the chat area is dark from the first paint (it came up white, then dark)
         self.view = ChatbotView(self)
+        self.loading_eye = LoadingEye(self.view)                  # Z 2.19.126.75: the Cylon eye and the words over the page while it loads
         self.card_overlay = CardOverlay(self.view)                # Z 2.19.126.1: Zygote's own (orange) outline of the cards, over the page
         self.view.setPage(self.page)
         self.wire_page()
@@ -1415,9 +1470,11 @@ class ChatbotPanel(TabColored):
         self.page.box_ready.connect(self.box_ready)
         self.page.attach_result.connect(self.attach_done)
         self.page.seen_result.connect(self.attach_seen)
+        self.page.revised_result.connect(self.revised_waiting.emit)
         self.page.follow_state.connect(self.follow_changed)
         self.page.heard.connect(self.say)
         self.page.loadStarted.connect(lambda: self.say('Page: loading ...'))
+        self.page.loadStarted.connect(self.show_loading)
         self.page.loadFinished.connect(lambda ok: self.say('Page: loaded' if ok else 'Page: did not load'))
         self.page.loadFinished.connect(self.page_loaded)
         self.page.titleChanged.connect(self.title_changed)
@@ -1466,6 +1523,12 @@ class ChatbotPanel(TabColored):
         self.chatbot_list.setVisible(widget is not self.setup)
         self.set_connected(widget is not self.setup and bool(self.url))       # Z 2.19.108: the buttons that act on the chat page are grey while the picker is up over it (Select chatbot), not only before the first pick
 
+    def guide_note(self):
+        """Z 2.19.126.98: tell the window the state changed (a chatbot picked, signed in, the button lit): the first-run guide moves its bubble. Nothing when no guide runs."""
+        note = getattr(self.main, 'first_run_changed', None)
+        if note is not None:
+            note()
+
     def connect_address(self, url, new):
         """The picker kept an address: the page takes the tab and loads it. A chatbot the project did not have before gets the hello when its page has loaded (a chatbot the
         project already had never does: its saved address is the only sign that it is connected)."""
@@ -1485,6 +1548,7 @@ class ChatbotPanel(TabColored):
         self.show_page(self.view)
         self.refresh_chatbot_list()
         self.start()
+        self.guide_note()
 
     def forget_old_conversation(self):
         """Z 2.19.104.1 / 2.19.107.1: a different chat is a different conversation: cards taken or dismissed in the old one do not count (two chats can both offer a card named HANDOFF).
@@ -1672,7 +1736,7 @@ class ChatbotPanel(TabColored):
         self.handoff_button.setText(HELPER_HANDOFF_LABEL)
         self.update_button.setText(HELPER_UPDATE_LABEL)
         self.update_button.setToolTip(HELPER_UPDATE_TIP)
-        self.update_button.setIcon(QIcon(str(core.SYSTEM_ASSETS / 'send_zip.svg')))        # Z 2.19.112: Update helper SENDS the project up to the chat: the Z with the up arrow, as Send ZIP has
+        self.update_button.setIcon(QIcon(str(core.system_picture('send_zip.svg'))))        # Z 2.19.112: Update helper SENDS the project up to the chat: the Z with the up arrow, as Send ZIP has
         self.update_hint.set_reason('')
         self.bar.add_widget(self.name_label)
         self.bar.add_gap()
@@ -1921,6 +1985,7 @@ class ChatbotPanel(TabColored):
             return
         self.say(f'Opened {self.url}')
         self.view.setZoomFactor(self.saved_zoom)
+        self.show_loading()                                      # Z 2.19.126.75: BEFORE the load: a frozen window cannot paint it later
         self.view.load(QUrl(self.url))
 
     # ---- what Zygote hears and says ---------------------------------------------------------------------------------
@@ -2075,6 +2140,7 @@ class ChatbotPanel(TabColored):
         if not self.ask_push_request():
             self.say(core.chatbot_texts()['rebase_cancelled'])
             return
+        self.main.show_click_toast(core.chatbot_texts()['push_request_started'], self.window())      # Z 2.19.126.91 (Luis): a press is never silent: a delayed Push request must not look like nothing happened
         self.save_stage('pull')
         self.rebase_step()
 
@@ -2640,6 +2706,9 @@ class ChatbotPanel(TabColored):
         if core.site_takes_zip(self.url) is False:
             self.say(texts['zip_not_taken_tip'])
             return False
+        if self.page_signed_out:                                  # Z 2.20.25.5 (Luis): not signed in: the yellow PLEASE LOG IN bubble is the one message; no permission question comes before sign-in
+            self.say('The page is not signed in: nothing is sent. Sign in on the page first.')
+            return False
         if core.zip_allowed(self.project, self.url):
             return True
         choice = self.ask_send_zip()
@@ -2774,6 +2843,8 @@ class ChatbotPanel(TabColored):
         if self.sending_log is not None:
             self.log_attached(result)
             return
+        if self.sending is None:
+            return                                                         # Z 2.19.126.69: the page answers once per ask; an answer nobody asked for (the picture or file it already gave) has nothing waiting for it
         self.zip_given = True
         if not result.get('attached'):
             self.page.arm(self.sending)
@@ -2927,7 +2998,10 @@ class ChatbotPanel(TabColored):
 
     def introduction_words(self, texts):
         """Z 2.19.126.50: the words of the introduction: the new-project one in a blank session (nothing is sent yet, no project exists), else the project's."""
-        return texts['new_project_introduction'] if self.new_project else texts['introduction']
+        if not self.new_project:
+            return texts['introduction']
+        offered = languages.offered()                           # Z 2.19.126.88: only the languages with a runner are offered
+        return texts['new_project_introduction'] + (' ' + texts['languages_offered_line'].format(names=', '.join(offered)) if offered else '')
 
     def introduced_typed(self, typed):
         self.say('The hello and the introduction are in the page\'s box: read them and press Send.' if typed else f'The page has no box for the introduction. {NO_BOX_HINT}')
@@ -2976,6 +3050,9 @@ class ChatbotPanel(TabColored):
 
     def go_bottom(self):
         self.page.runJavaScript(GO_BOTTOM_SCRIPT)
+
+    def go_top(self):
+        self.page.runJavaScript(GO_TOP_SCRIPT)
 
     # ---- Paste email -------------------------------------------------------------------------------------
     def ask_email(self):
@@ -3026,6 +3103,23 @@ class ChatbotPanel(TabColored):
     def paste_and_send(self):
         """Paste and send: the same, then Enter (one step, like Build ZIP)."""
         self.paste_text(self.clipboard_sent)
+
+    def type_and_send(self, text):
+        """Z 2.19.126.67: words from Zygote itself (the MCP token) are typed into the page's box and sent with Enter: the same typing path as Paste, with no clipboard."""
+        self.paste_enter = True
+        self.type_words(text, self.words_sent)
+
+    def watch_revised(self):
+        """Z 2.20.25.2 (Luis): after Revise using AI sent its words, the page tells (once, by an event of its own) when the chatbot's revised block is in the chat."""
+        self.page.runJavaScript(REVISED_WATCH_SCRIPT)
+
+    def words_sent(self, typed):
+        if not typed:
+            self.say(f"Could not type into the page's box. Nothing was sent. {NO_BOX_HINT}")
+            return
+        self.view.setFocus()
+        self.press_enter()
+        self.say('Typed and sent.')
 
     def paste_text(self, done):
         """The one path of both: the clipboard's text is typed into the page's box; the page answers (typed or not) to `done`. A picture or copied files are attached instead."""
@@ -3123,6 +3217,12 @@ class ChatbotPanel(TabColored):
         clues = core.chat_clues()
         return {'kind': kind, 'act': act, 'spec': clues['kinds'].get(kind), 'press_at': clues['press_at']}
 
+    def unpushed_words(self):
+        """Z 2.20.9 (Luis): the pull guard names the files that were not pushed (changed, new, deleted): a warning never comes with no list."""
+        found = self.buttons.behind()
+        names = list(found['files']) + [f'{name} (deleted)' for name in found.get('gone') or []]
+        return core.chatbot_texts()['pending_pull_ask'].format(files=core.files_phrase(names) or '?')
+
     def ask_pending(self, words):
         """The warning before an action that could leave pending changes behind: True = continue. Tests replace this."""
         texts = core.chatbot_texts()
@@ -3167,7 +3267,7 @@ class ChatbotPanel(TabColored):
                 return
         self.pull_started()                                      # Z 2.19.123.3: the page's own message says the download began: the waiting is over (no re-reading, no clock)
         name = request.downloadFileName() or 'download'
-        given = core.is_handoff_name(name) or Path(name).suffix.lower() == '.zip'
+        given = core.is_handoff_name(name) or Path(name).suffix.lower() == '.zip' or self.fetch_waits()
         folder = core.chat_folder(self.project, self.helper) if given else core.downloads_folder(self.project)      # Z 2.19.115: a ZIP or a handoff the chat gives waits in the chat's own folder (downloads\\<company>\\<chat id>); any other file goes to the project's downloads folder
         folder.mkdir(parents=True, exist_ok=True)
         (folder / name).unlink(missing_ok=True)
@@ -3184,8 +3284,12 @@ class ChatbotPanel(TabColored):
         path = Path(request.downloadDirectory()) / name
         if request.state() != QWebEngineDownloadRequest.DownloadCompleted:
             self.say(f'Download did not finish: {name}')
+            self.fetch_end(f'The download of {name} did not finish.', True)
             return
         self.say(f'Download finished: {name}')
+        if self.fetch_waits():
+            self.fetch_arrived(path)
+            return
         code = core.sent_code(self.project, self.helper)
         plain = core.strip_code(name, code)
         if plain != name and path.suffix.lower() == '.zip':           # Z 2.19.117: the ZIP that came back carries the code Zygote sent: it is wiped (only that code), the name is the plain one again
@@ -3227,6 +3331,47 @@ class ChatbotPanel(TabColored):
             self.get_pressed(True)
         else:
             self.say(f'{name} arrived: press {GET_ZIP_LABEL}.')
+
+    # ---- the MCP download command (Z 2.19.126.71) -------------------------------------------------------------------------
+    def fetch_file(self, name, done):
+        """A chatbot asked, through the MCP bridge, for the file it made in this chat: the page's finder takes the card whose title or file name is `name` and presses its download (the same way the Handoff
+        button does). The file lands in this chat's own downloads folder and a copy goes to temp; `done(text, failed)` is called once, by the page's answer or by the download's own messages."""
+        self.fetch_end('A newer download_file call replaced this one.', True)
+        self.fetching = {'done': done, 'pressed': False}
+        self.page.runJavaScript(FETCH_SCRIPT.replace('__NAME__', json.dumps(name)), functools.partial(self.fetch_looked, name))
+
+    def fetch_waits(self):
+        """True while a download_file call waits for the download its press started."""
+        return self.fetching is not None and self.fetching['pressed']
+
+    def fetch_looked(self, name, answer):
+        found = json.loads(answer) if answer else {}
+        if self.fetching is None:
+            return
+        if found.get('pressed') or found.get('rightclick'):
+            self.fetching['pressed'] = True
+            self.say(f'MCP: the Download of the chat file {found.get("name") or name} was pressed; it is saved in this chat\'s downloads folder.')
+            return
+        if found.get('found'):
+            self.fetch_end(f'The card of "{name}" is on the chat page, but its Download control could not be pressed.', True)
+        else:
+            self.fetch_end(f'No file card named "{name}" is on the chat page. Make the file in the chat first, and give its name as the chat shows it.', True)
+
+    def fetch_arrived(self, path):
+        """The file the call asked for is in this chat's downloads folder: a copy goes to temp, and the call is answered."""
+        try:
+            copy = core.copy_to_temp(self.project, path)
+        except (core.ZygoteError, OSError) as problem:
+            self.fetch_end(str(problem), True)
+            return
+        self.say(f'MCP: {path.name} copied to {copy}')
+        self.fetch_end(f'Downloaded {path.name} into this chat\'s downloads folder (downloads/{path.parent.name}/{path.name}) and copied it to {copy}. Run a command on it with execute_command (file: "{copy}"). The copy is removed when MCP goes off.', False, copy)
+
+    def fetch_end(self, text, failed, copy=''):
+        """Answer the waiting download_file call (if any) once; `copy` is the temp file made, so the bridge removes it when MCP goes off."""
+        waiting, self.fetching = self.fetching, None
+        if waiting is not None:
+            waiting['done'](text, failed, copy)
 
     # ---- the Handoff button (Z 2.19.90) ------------------------------------------------------------------------------------
     def handoff_seen(self, state):
@@ -3596,6 +3741,8 @@ class ChatbotPanel(TabColored):
         path = self.waiting
         if path is None or not path.is_file():
             self.find_automatic = automatic
+            if not automatic:
+                self.main.show_click_toast(core.chatbot_texts()['pull_looking'], self.window())      # Z 2.19.126.92 (Luis): a Pull ZIP press is never silent, whatever it finds
             self.find_download()                                 # the page is asked now: what it told earlier may be old
             return
         if self.is_up_to_date(path):
@@ -3608,7 +3755,7 @@ class ChatbotPanel(TabColored):
             self.log_line.emit(words)
             self.main.show_click_toast(words, self.window())          # Z 2.19.125.1: a press is never silent: the kept branch ZIP is said over the chat's window
             return
-        if not self.helper and self.buttons.project_changes_unpushed() and not self.ask_pending(core.chatbot_texts()['pending_pull_ask']):      # Z 2.19.126.57: the conflict check: a pull never covers unpushed project changes silently
+        if not self.helper and self.buttons.project_changes_unpushed() and not self.ask_pending(self.unpushed_words()):      # Z 2.19.126.57: the conflict check: a pull never covers unpushed project changes silently
             self.say('Pull cancelled: the project has changes the chatbot does not have yet. Push first.')
             return
         if not automatic and not self.auto_install_on() and not self.install_agreed():
@@ -3802,14 +3949,24 @@ class ChatbotPanel(TabColored):
                 self.url = address
                 self.heard.emit(f'Saved chat address: {address}')
 
+    def show_loading(self):
+        """Z 2.19.126.75: the eye over the page and the toast, until the page says it has loaded (or did not load)."""
+        self.loading_eye.begin('Loading the chatbot \u2026')
+        self.main.show_toast('Loading chatbots \u2026', seconds=3)
+        QApplication.processEvents()                              # paint the eye now: the load below may keep the window busy
+
     def page_loaded(self, ok):
         """The page's own scripts start (follow the bottom; the first-connection words). The saved address did not load: the front page of the same site opens instead, once, and the Log says so."""
+        self.loading_eye.end()                                    # Z 2.19.126.75: loaded or not, the eye goes (ONE end point: Z 2.19.126.76)
+        if not ok:
+            self.say('LOADING FAILED: the chat page did not load. The cover is lifted so you can see the page; check the address and the network.')
         if ok:
             self.buttons.page_moved('loaded')
             self.page.runJavaScript(FOLLOW_SCRIPT)
             self.page.runJavaScript(cards_script(core.read_version(self.project), self.project))
             self.page.runJavaScript(handoff_script())
             self.page.runJavaScript(FOLLOW_SET_SCRIPT.replace('__ON__', 'true' if core.chatbot_follow(self.project) else 'false'))
+            self.page.runJavaScript(GO_TOP_SCRIPT)                # Z 2.19.126.83 (experiment, Luis): every page load starts at the top
             if self.hello_due:
                 self.check_before_hello()
         if ok or self.fell_back:
@@ -3834,6 +3991,7 @@ class ChatbotPanel(TabColored):
         if self.shut:
             return
         self.shut = True
+        self.fetch_end('The chat page was closed.', True)
         self.end_core_toast()                               # Z 2.19.126.48: a closed panel never leaves the toast behind
         self.closing.emit()
         self.chat_zoom.close()

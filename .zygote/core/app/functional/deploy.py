@@ -405,7 +405,8 @@ def _left_out(rel, never):
 
 
 ICONS_REL = 'app_tree/assets/icons/'
-CREDITS_NAME = ICONS_REL + 'CREDITS.txt'
+PICTURE_RELS = (ICONS_REL, 'app_tree/assets/PNG/', 'app_tree/assets/SVG/')
+CREDITS_NAME = 'app_tree/assets/CREDITS.txt'              # Z 2.20.25.1 (Luis): the one credits file, at the top of app_tree/assets
 
 
 def files(project):
@@ -435,7 +436,7 @@ def files(project):
                     continue
                 seen.add(inside)
                 out.append((Path(folder) / name, inside))
-    if any(name.startswith(ICONS_REL) for _, name in out) and CREDITS_NAME not in seen and core.CREDITS_FILE.is_file():      # Z 2.19.39: the credits of the icons travel whenever icons do (Zygote's core, where they live, is not carried)
+    if any(name.startswith(PICTURE_RELS) for _, name in out) and CREDITS_NAME not in seen and core.CREDITS_FILE.is_file():      # Z 2.19.39: the credits of the icons travel whenever icons do (Zygote's core, where they live, is not carried)
         out.append((core.CREDITS_FILE, CREDITS_NAME))
     record = core.license_record(project)                          # Z 2.19.20: the project's license file always travels (it is not in dependencies.json)
     if record and record['type'] and record['file'] not in seen and (root / record['file']).is_file() and not _left_out(record['file'], never):

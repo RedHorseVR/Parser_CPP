@@ -425,7 +425,7 @@ class SourceChecksTests(unittest.TestCase):
             name = os.path.basename(path)
             with open(path, encoding="utf-8") as handle:
                 text = handle.read()
-            if name not in ("CppFormat.py", "Install.py", "InstallPanel.py", "OpenFile.py"):
+            if name not in ("CppFormat.py", "Install.py", "InstallPanel.py", "OpenFile.py", "ProjectEnv.py"):
                 self.assertNotIn("subprocess.", text, name)
 
     def test_parse_cpp_imports_nothing_that_needs_libclang_before_the_needs_check(self):
@@ -437,7 +437,7 @@ class SourceChecksTests(unittest.TestCase):
 
     def test_the_version_file_names_this_build(self):
         with open(os.path.join(ROOT, ".zygote", "VERSION.txt"), encoding="utf-8") as handle:
-            self.assertEqual(handle.readline().strip(), "PARSER_CPP_0.0.7")
+            self.assertEqual(handle.readline().strip(), "PARSER_CPP_0.0.9")
 
     def test_the_flow_file_key_is_cpp(self):
         self.assertEqual(FlowFile.KEY, "C++.key")
@@ -692,13 +692,13 @@ class MainRouteTests(unittest.TestCase):
     def test_a_file_name_goes_to_the_command_line_without_open(self):
         with mock.patch.object(parse_CPP, "command_line", return_value=0) as line:
             parse_CPP.main(["p", "x.py"])
-            line.assert_called_once_with("x.py", False, Combine.DEFAULT, screen=mock.ANY)
+            line.assert_called_once_with("x.py", False, Combine.DEFAULT, screen=mock.ANY, chooser=mock.ANY)
 
     def test_the_install_window_is_offered_whether_or_not_a_console_can_answer(self):
         for typed in (True, False):
             with mock.patch.object(Console, "can_answer", return_value=typed), mock.patch.object(parse_CPP.InstallPanel, "Screen", return_value="window"), mock.patch.object(parse_CPP, "command_line", return_value=0) as line:
                 parse_CPP.main(["p", "x.cpp"])
-                line.assert_called_once_with("x.cpp", False, Combine.DEFAULT, screen="window")
+                line.assert_called_once_with("x.cpp", False, Combine.DEFAULT, screen="window", chooser=mock.ANY)
 
     def test_unusable_arguments_are_printed_as_received_with_the_working_folder(self):
         with mock.patch("builtins.input", return_value=""):
@@ -711,7 +711,7 @@ class MainRouteTests(unittest.TestCase):
         for argv in (["p", "--open", "x.py"], ["p", "x.py", "--open"]):
             with mock.patch.object(parse_CPP, "command_line", return_value=0) as line:
                 parse_CPP.main(argv)
-                line.assert_called_once_with("x.py", True, Combine.DEFAULT, screen=mock.ANY)
+                line.assert_called_once_with("x.py", True, Combine.DEFAULT, screen=mock.ANY, chooser=mock.ANY)
 
     def test_no_input_says_so_shows_the_format_and_help_and_waits_for_enter(self):
         for argv in (["p"], ["p", "--open"], ["p", "--no-panel", "x.py"], ["p", "a", "b"], ["p", "--open", "--open", "x.py"], ["p", "--version", "x.py"], ["p", "x.py", "--combine", "--combine"], ["p", "--combine", "set"]):
@@ -738,7 +738,7 @@ class MainRouteTests(unittest.TestCase):
                 text = handle.read()
             self.assertNotIn(".after(", text, path)
             self.assertNotIn("threading", text, path)
-            if os.path.basename(path) not in ("InstallPanel.py", "WindowPlace.py"):
+            if os.path.basename(path) not in ("InstallPanel.py", "WindowPlace.py", "EnvPanel.py", "ExtensionPanel.py"):
                 self.assertNotIn("tkinter", text, path)
 
     def test_no_function_is_defined_inside_a_function(self):

@@ -15,6 +15,7 @@ from ai.agents import AGENTS
 from ai.http import Http
 from ai.ollama import Ollama
 from functional import core
+from ui_ux.cylon import Cylon
 from ui_ux.machine_meters import MachineMeters
 from ui_ux.realign_dialog import RealignDialog
 
@@ -40,45 +41,6 @@ def microphone_icon():
 
 SPLITTER_LOOK = ('QSplitter::handle { background: #4d4d4d; border-radius: 2px; } QSplitter::handle:hover { background: #8ab4d8; } '
                  'QSplitter::handle:vertical { margin: 1px 40%; height: 6px; } QSplitter::handle:horizontal { margin: 40% 1px; width: 6px; }')
-
-
-class Cylon(QWidget):
-    """A busy light: a red spot that sweeps back and forth with a fading tail while the agent works. It moves only while running (its timer is stopped otherwise)."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedHeight(10)
-        self.position, self.step = 0.0, 0.025
-        self.timer = QTimer(self)
-        self.timer.setInterval(30)
-        self.timer.timeout.connect(self.advance)
-
-    def set_running(self, running):
-        if running:
-            self.timer.start()
-        else:
-            self.timer.stop()
-        self.update()
-
-    def advance(self):
-        self.position += self.step
-        if self.position >= 1.0 or self.position <= 0.0:
-            self.position = max(0.0, min(1.0, self.position))
-            self.step = -self.step
-        self.update()
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor('#1b1b1b'))
-        if not self.timer.isActive():
-            return
-        width, height = self.width(), self.height()
-        centre = self.position * (width - 1)
-        direction = 1 if self.step > 0 else -1
-        for tail in range(14):                              # the head is the brightest; the tail fades behind it
-            x = centre - direction * tail * 9
-            if 0 <= x < width:
-                painter.fillRect(QRectF(x - 4, 1, 9, height - 2), QColor(220, 30, 30, max(0, 255 - tail * 19)))
 
 
 class AgentsWindow(QWidget):

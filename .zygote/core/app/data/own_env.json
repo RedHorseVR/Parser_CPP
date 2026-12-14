@@ -1,0 +1,30 @@
+{
+  "note": "Z 2.20.10: the words and tables of Zygote's own environment check (functional/own_env.py). 'import_packages' is a record of import name -> pip name, never a gate; 'pip_seconds' is how long the one pip run may take.",
+  "pip_seconds": 900,
+  "import_packages": {
+    "pynvml": "nvidia-ml-py",
+    "winpty": "pywinpty",
+    "win32api": "pywin32",
+    "win32com": "pywin32",
+    "win32gui": "pywin32",
+    "pythoncom": "pywin32",
+    "shiboken6": "PySide6",
+    "comtypes": "pycaw"
+  },
+  "words": {
+    "title": "Zygote — module missing",
+    "lead_one": "The module {names} is missing from the Python Zygote runs on. Install it?",
+    "lead_many": "These modules are missing from the Python Zygote runs on: {names}. Install them?",
+    "python": "Python Zygote runs on: {version} ({path})",
+    "row": "{name}{pin}  [{why}]",
+    "install": "Install it",
+    "not_now": "Not now",
+    "working": "Working: pip is running, please wait.",
+    "done": "Installed: {names}. If a button still fails, press it again.",
+    "still": "pip finished, but these are still missing: {names}.",
+    "version": "{names} cannot be installed on Python {version}, the Python Zygote runs on: pip has nothing for this version. See about updating Python (install a newer Python on this computer, then run RUN.bat so Zygote's environment is built again).\\npip said:\\n{lines}",
+    "failed": "pip could not finish.\\n{lines}",
+    "nothing": "Nothing is missing.",
+    "log_lack": "Zygote's environment lacks: {names} (python {version})."
+  }
+}

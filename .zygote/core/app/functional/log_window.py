@@ -7,7 +7,7 @@ import re
 
 STAMP = re.compile(r'(?:(\d{4})-(\d{2})-(\d{2})[ T])?(\d{2}):(\d{2}):(\d{2})')
 DAY = 86400
-DEFAULT = {'hours': 1, 'minutes': 0, 'all': False}          # the first choice, until the person picks another (kept per project afterwards)
+DEFAULT = {'hours': 0, 'minutes': 15, 'all': False}          # the first choice, until the person picks another (kept per project afterwards)
 STATE_KEY = 'log_window'                                    # in the project's .zygote/user/zygote.json
 
 
@@ -31,7 +31,7 @@ class LogWindow:
         try:
             return cls(int(data.get('hours', DEFAULT['hours'])), int(data.get('minutes', DEFAULT['minutes'])), bool(data.get('all', DEFAULT['all'])))
         except (TypeError, ValueError):
-            return cls(**{'hours': 1, 'minutes': 0, 'everything': False})
+            return cls(**{'hours': DEFAULT['hours'], 'minutes': DEFAULT['minutes'], 'everything': False})
 
     def describe(self):
         return 'all of it' if self.everything else f'the last {self.hours} h {self.minutes} min'

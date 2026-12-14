@@ -33,7 +33,7 @@ class Theme:
     @classmethod
     def colors(cls):
         colors = cls.MODES[cls.mode]
-        return dict(colors, window=cls.outer) if cls.outer else colors
+        return dict(colors, window=cls.outer or cls.MODES[cls.DEFAULT]['window'])      # Z 2.20.25.1 (Luis): the fill (the project's color, or Zygote's purple) is the same in both themes; only the backing (base, text) changes
 
     READABLE_CONTRAST = 4.5                     # Z 2.19.126.29: the least contrast a name may have against the window's own base (the same bar the tab colors were chosen by)
 
@@ -69,7 +69,9 @@ class Theme:
         c = cls.colors()
         bar = QColor(c['window'])
         light_window = (0.299 * bar.redF() + 0.587 * bar.greenF() + 0.114 * bar.blueF()) > 0.5
-        return {'menu_text': c['text'], 'title_text': c['bright'], 'dialog_text': '#111111' if light_window else '#f2f2f2'}
+        dark, light = cls.MODES['dark'], cls.MODES['light']
+        return {'menu_text': light['text'] if light_window else dark['text'],       # Z 2.20.25.1 (Luis): words on the fill are read against the fill, never against the theme: light words on a dark fill in both themes
+                'title_text': light['bright'] if light_window else dark['bright'], 'dialog_text': '#111111' if light_window else '#f2f2f2'}
 
     @classmethod
     def text_color(cls, key):
@@ -116,8 +118,7 @@ QPushButton[stage="red"] {{ background: #d62828; color: #ffffff; font-weight: bo
 QPushButton[stage="green"] {{ background: #1f8f3a; color: #ffffff; font-weight: bold; }}
 QPushButton[stage="core"] {{ background: {core.CORE_BLUE}; color: #ffffff; font-weight: bold; }}
 QPushButton[held="true"] {{ background: #8c8c8c; color: #000000; font-weight: bold; }}
-QPushButton[voice="bright"] {{ background: #ff2a2a; border: 2px solid #ff9a9a; }}
-QPushButton[voice="dim"] {{ background: #9c0000; border: 2px solid #5c0000; }}
+QPushButton[mcp="on"] {{ background: #1f8f3a; color: #ffffff; font-weight: bold; border: 2px solid #8fe3a2; }}
 QWidget#chatbar QCheckBox {{ color: #000000; font-weight: bold; }}
 QWidget#chatbar QCheckBox::indicator {{ width: 18px; height: 18px; border: 2px solid #000000; background: #ffffff; }}
 QWidget#chatbar QCheckBox::indicator:checked {{ image: url({tick_check}); }}

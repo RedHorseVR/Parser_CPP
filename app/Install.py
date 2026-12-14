@@ -1,10 +1,11 @@
 """Install - what happens when the parser needs something that is not installed.
 Needs.py reads app_tree/dependencies.json and says what is missing. Here, for each missing need, the console asks YES/NO and shows the exact pip command. ONE pip process runs per confirmed package, started only by the typed YES, into the Python that is running the parser (sys.executable). No loop, no retry, nothing left running. NO stops the run and says the command so you can run it yourself.
-The same code runs from the command line, inside Zygote and in a deployed Parser_Cpp."""
+The same code runs from the command line, inside Zygote and in a deployed parser."""
 
 import importlib
 import subprocess
 
+import Language
 import Needs
 
 
@@ -45,8 +46,12 @@ def ensure(declaration, asker, screen=None):
     try:
         missing = declaration.missing()
     except FileNotFoundError as problem:
-        print("parse_CPP: %s" % problem)
+        print("%s: %s" % (Language.get("name"), problem))
         return False
+    for need in missing:
+        if Needs.too_old(need) is not None:
+            print("STOPPED: %s" % Needs.too_old(need))
+            return False
     if missing and screen is not None:
         outcome = screen.install(declaration)
         if outcome is not None:

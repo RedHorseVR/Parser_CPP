@@ -5,7 +5,7 @@ out of the recycle bin window (put into the folder in view). A drop from the des
 folder or a build ZIP); it never reaches the recycle bin."""
 from pathlib import Path
 
-from PySide6.QtCore import QModelIndex, QRect, Qt, Signal
+from PySide6.QtCore import QModelIndex, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QCursor, QFont, QFontMetrics, QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QListView, QMenu, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTreeView
 
@@ -36,15 +36,21 @@ class BinDrops:
             return f'Refused by the recycle bin: {names} (only the green items you work on can be thrown away).'
         return f'Not moved into {target.data()}: {names} (only the green items you work on can be moved, and not into themselves or into Zygote folders).'
 
+    def inside(self, event):
+        """A drag that began in THIS window (its own formats): another Zygote window's files carry the same format but are outside files, a copy."""
+        return event.source() is not None and (event.mimeData().hasFormat(PATHS_FORMAT) or event.mimeData().hasFormat(SLOTS_FORMAT))
+
     def dragEnterEvent(self, event):
-        if event.mimeData().hasFormat(PATHS_FORMAT) or event.mimeData().hasFormat(SLOTS_FORMAT):
+        if self.inside(event):
             event.acceptProposedAction()
         else:
-            self.window().dragEnterEvent(event)                 # the desktop and Explorer: the main window (open a project, unpack a ZIP)
+            self.window().workbench_drag(event, self.row_folder(event))      # the desktop, Explorer, another Zygote window: the window decides, once
 
     def dragMoveEvent(self, event):
         data = event.mimeData()
-        if data.hasFormat(SLOTS_FORMAT):
+        if not self.inside(event):
+            self.window().workbench_drag(event, self.row_folder(event))
+        elif data.hasFormat(SLOTS_FORMAT):
             event.acceptProposedAction()
         elif data.hasFormat(PATHS_FORMAT):
             target = self.bin_target(event)
@@ -52,12 +58,18 @@ class BinDrops:
                 event.acceptProposedAction()
             else:
                 event.ignore()                                  # the no-drop cursor (Z 2.19.126.30: passing over a row says nothing; only a DROP that is refused is told)
-        else:
-            self.window().dragEnterEvent(event)
+
+    def row_folder(self, event):
+        """The folder row under the pointer ('' when none): a drop from outside goes inside it."""
+        index = self.indexAt(event.position().toPoint())
+        return self.model().filePath(index) if index.isValid() and self.model().is_folder_target(index) else ''
 
     def dropEvent(self, event):
         data = event.mimeData()
-        if data.hasFormat(SLOTS_FORMAT):
+        if not self.inside(event):
+            self.window().drop_row = self.row_folder(event)                     # the window reads this once
+            self.window().workbench_drop(event)
+        elif data.hasFormat(SLOTS_FORMAT):
             self.restoreDropped.emit(bytes(data.data(SLOTS_FORMAT)).decode('utf-8').split('\n'))
             event.acceptProposedAction()
         elif data.hasFormat(PATHS_FORMAT):
@@ -68,10 +80,6 @@ class BinDrops:
                 event.ignore()
                 if target.isValid():
                     self.refused.emit(self.refusal_words(target, data))
-        else:
-            index = self.indexAt(event.position().toPoint())                    # Z 2.19.126.17: a drop from the desktop onto a FOLDER row goes inside that folder (the window reads this once)
-            self.window().drop_row = self.model().filePath(index) if index.isValid() and self.model().is_folder_target(index) else ''
-            self.window().dropEvent(event)
 
 
 class UpButton(QPushButton):
@@ -101,7 +109,7 @@ class HeldDelegate(QStyledItemDelegate):
 class FullNameDelegate(HeldDelegate):
     """The icon view cuts a long name with … . The item that is selected shows its whole name instead, wrapped inside its own highlight (the way Explorer does)."""
 
-    FONT_STEP = 1.5                                                 # Z 2.19.126.48 (pin 1656): the icon view's names are this many points smaller than the list's, so more of a name shows
+    FONT_STEP = 2.5                                                 # Z 2.19.126.75: 2.5 (was 1.5) so "commands" is not cut to "comma" (Luis); Z 2.19.126.48 (pin 1656): the icon view's names are this many points smaller than the list's, so more of a name shows
 
     def initStyleOption(self, option, index):
         """Z 2.19.126.48: in the icon view (the name under the icon) every name is a little smaller and wraps onto more lines instead of being cut to its first letters; the tooltip (the model's) still shows the whole name."""
@@ -112,6 +120,19 @@ class FullNameDelegate(HeldDelegate):
             option.font = font
             option.fontMetrics = QFontMetrics(font)
             option.features |= QStyleOptionViewItem.WrapText
+
+    LABEL_LETTERS = 11                                              # Z 2.20.2 (Luis): the name under an icon has room for this many average letters ("commands" and "app_tree" show whole)
+    SAMPLE = 'abcdefghijklmnopqrstuvwxyz'
+
+    def sizeHint(self, option, index):
+        """Z 2.20.2 (Luis): the cell is as wide as its label plus ONE average letter: icons and labels sit tight, with one blank space between them; the height is the one Qt works out."""
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        base = super().sizeHint(option, index)
+        if opt.decorationPosition != QStyleOptionViewItem.Top:
+            return base
+        letter = opt.fontMetrics.horizontalAdvance(self.SAMPLE) / len(self.SAMPLE)
+        return QSize(max(round(letter * (self.LABEL_LETTERS + 1)) + 8, opt.decorationSize.width() + 8), base.height())        # never narrower than its icon
 
     def paint(self, painter, option, index):
         opt = QStyleOptionViewItem(option)
@@ -222,3 +243,26 @@ class PathBar(QLabel):
             menu.exec(self.mapToGlobal(self.rect().bottomLeft()))
         else:
             self.chosen.emit(href)
+
+
+class ViewToggle(QPushButton):
+    """Z 2.20.5 (Luis): the two views (icons, details) are ONE button that flips between them, not a drop list of two. It keeps the combo box's small interface (currentIndex, setCurrentIndex,
+    currentIndexChanged) so everything that reads the view reads it the same way."""
+    currentIndexChanged = Signal(int)
+    LABELS = ('View: Icons', 'View: Details')
+
+    def __init__(self):
+        super().__init__(self.LABELS[0])
+        self.index = 0
+        self.clicked.connect(lambda: self.setCurrentIndex(1 - self.index))
+
+    def currentIndex(self):
+        return self.index
+
+    def setCurrentIndex(self, index):
+        index = 1 if index else 0
+        if index == self.index:
+            return
+        self.index = index
+        self.setText(self.LABELS[index])
+        self.currentIndexChanged.emit(index)

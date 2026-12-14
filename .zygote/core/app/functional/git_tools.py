@@ -50,12 +50,27 @@ def git_path():
 
 def run(project, args, timeout=60, env=None):
     """One git command in the project. Returns its output; raises with git's own words when it refuses."""
-    done = subprocess.run([git_path(), '-C', str(project)] + list(args), capture_output=True, text=True, timeout=timeout, encoding='utf-8', errors='replace',
-                          env=None if env is None else dict(os.environ, **env))
+    try:
+        done = subprocess.run([git_path(), '-C', str(project)] + list(args), capture_output=True, text=True, timeout=timeout, encoding='utf-8', errors='replace',
+                              env=None if env is None else dict(os.environ, **env))
+    except subprocess.TimeoutExpired as error:               # Z 2.19.126.89 (Luis): never silent: a git that waits (a sign-in window, the network) says so when the time is up
+        said = ''.join((one.decode('utf-8', 'replace') if isinstance(one, bytes) else (one or '')) for one in (error.stdout, error.stderr))
+        raise core.ZygoteError(f'git {" ".join(args)} did not finish in {timeout} seconds and was stopped. It may be waiting for a sign-in window or the network. It said: {said.strip() or "nothing"}') from error
+    except OSError as error:
+        raise core.ZygoteError(f'git {" ".join(args)} could not be started ({error}). Program tried: {git_path()}') from error
     text = (done.stdout + done.stderr).strip()
     if done.returncode != 0:
         raise core.ZygoteError(f'git {" ".join(args)} said (exit {done.returncode}): {text or "nothing"}')
     return text
+
+
+def tortoise_available():
+    """True when TortoiseGitProc.exe can be found (Z 2.19.126.89: Tortoise is preferred for Push and Pull whenever it is there)."""
+    try:
+        tortoise_path()
+    except core.ZygoteError:
+        return False
+    return True
 
 
 def start_tortoise(project, command):
@@ -80,8 +95,16 @@ def commit_all(project, message):
     message = (message or '').strip()
     if not message:
         raise core.ZygoteError('A commit needs a message.')
+    core.ensure_temp_ignored(project)
     run(project, ['add', '-A', '--', '.'])
     return run(project, ['commit', '-m', message])
+
+
+def pull(project):
+    """Z 2.19.126.80: bring the remote's commits in (the current branch). One git call, fast-forward or a plain merge; it never asks in a terminal. A refusal is git's own words."""
+    if not remote_url(project):
+        raise core.ZygoteError('No remote address is set. Set it in Git > Git settings….')
+    return run(project, ['pull', REMOTE], timeout=180, env={'GIT_TERMINAL_PROMPT': '0'})
 
 
 def last_step(project):
@@ -147,3 +170,21 @@ def push(project):
     if not remote_url(project):
         raise core.ZygoteError('No remote address is set. Set it in Git > Git settings….')
     return run(project, ['push', '-u', REMOTE, 'HEAD'], timeout=180, env={'GIT_TERMINAL_PROMPT': '0'})
+
+
+def revert_file(project, path):
+    """Z 2.20.5 (Luis): put ONE file back as the last commit has it. ONE git call, run only when the person presses Revert (authorized). The file is first saved into the undo folder
+    (newest ten), so Undo revert can bring it back; when git refuses (a file Git does not track) the snapshot is taken away again and git's own words are raised. Returns the snapshot name."""
+    path = Path(path)
+    rel = core.project_relative(project, path)
+    if not rel or not path.is_file():
+        raise core.ZygoteError('Revert works on one file.')
+    if not core.has_git(project):
+        raise core.ZygoteError('This project has no .git folder.')
+    name = core.write_file_snapshot(project, rel)
+    try:
+        run(project, ['checkout', 'HEAD', '--', rel])
+    except core.ZygoteError:
+        (core.snapshot_dir(project) / name).unlink(missing_ok=True)
+        raise
+    return name

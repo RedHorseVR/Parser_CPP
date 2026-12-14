@@ -12,8 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DECLARATION = os.path.join(ROOT, "app_tree", "dependencies.json")
 PIP_PREFIX = "pip package "
 Need = collections.namedtuple(
-    "Need", "name package modules why"
-)  #   package is '' when the entry does not say a pip package
+    "Need", "name package modules why python", defaults=("",)
+)  #   package is '' when the entry does not say a pip package; python is '' or the oldest Python the package runs on, like '3.11'
 
 
 class Declaration:
@@ -37,7 +37,7 @@ class Declaration:
                 continue
             where = entry.get("path", "")
             package = where[len(PIP_PREFIX) :].strip() if where.startswith(PIP_PREFIX) else ""
-            found.append(Need(entry["name"], package, tuple(entry["imports"]), entry.get("why", "")))
+            found.append(Need(entry["name"], package, tuple(entry["imports"]), entry.get("why", ""), entry.get("python", "")))
         return found
 
     def missing(self):
@@ -48,6 +48,18 @@ class Declaration:
     @staticmethod
     def present(need):
         return all(importlib.util.find_spec(module) is not None for module in need.modules)
+
+
+def too_old(need, running=None):
+    """A plain sentence when the running Python is older than the Need asks (its `python` field, like '3.11'); None when it is fine or the entry asks nothing."""
+    if not need.python:
+        return None
+    running = running or sys.version_info[:2]
+    wanted = tuple(int(part) for part in need.python.split("."))
+    if tuple(running) >= wanted:
+        return None
+    return "%s needs Python %s or newer; this is Python %d.%d (%s). Run the parser with a newer Python." % (
+        need.name, need.python, running[0], running[1], sys.executable)
 
 
 def install_command(need):

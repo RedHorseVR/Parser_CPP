@@ -1,0 +1,249 @@
+set("""Zygote entry point.);//
+generic();//
+generic(    .zygote\\env\\Scripts\\pythonw.exe app\\main.py [--project <folder>]);//
+generic();//
+generic(With --project (what a project's own shortcut passes) that folder is opened. Without it the window opens and asks for a);//
+generic(project folder: drop it, pick it, or press "Open in current folder" (the folder Zygote was started from), then confirm.);//
+generic(A folder Zygote already recorded a name for (the start folder first) opens without asking. Nothing else is chosen for the user.);//
+generic(""");//
+event(import argparse);//
+event(import functools);//
+event(import sys);//
+event(from pathlib import Path);//
+event(import crashlog);//
+set(crashlog.install());//  first, so that even a failing import below is written to .zygote\logs\zygote_error.log
+event(import bootstrap);//
+event(import pathsetup);//
+event(from PySide6.QtCore import QTimer, Qt, Signal);//
+event(from PySide6.QtWidgets import QApplication, QSplashScreen);//
+event(from functional import core);//
+event(from ui_ux.instance import InstanceGuard);//
+event(from ui_ux.splash_hold import SplashHold);//
+event(from ui_ux.main_window import MainWindow);//
+event(from ui_ux.theme import Theme);//
+set(SPLASH_CAP_MS = 30000);//  the splash never stays longer than this
+input(class Splash(QSplashScreen):);//
+set("""The start-up window: a click on it dismisses it (the window behind is already there).""");//
+set(clicked = Signal());//
+input(def __init__(self, pixmap, flags=Qt.WindowFlags()):);//
+set(super().__init__(pixmap, flags));//
+set(self.hold = SplashHold(self));//  its one protected timer: the hold and the fade
+end();//
+input(def showEvent(self, event):);//
+set(super().showEvent(event));//
+set(self.hold.begin());//
+end();//
+input(def show_notice(self, text):);//
+set("""Z 2.19.120: a yellow banner on the splash (what was updated), kept until a click: it does not fade.""");//
+event(from PySide6.QtGui import QColor, QFont, QPainter);//
+set(pixmap = self.pixmap().copy());//
+set(painter = QPainter(pixmap));//
+set(box = pixmap.rect().adjusted(30, 258, -30, -60));//
+set(painter.fillRect(box, QColor("#ffd400")));//
+set(painter.setPen(QColor("#000000")));//
+set(painter.drawRect(box));//
+set(font = QFont());//
+set(font.setPointSize(12));//
+set(font.setBold(True));//
+set(painter.setFont(font));//
+set(painter.drawText(box, Qt.AlignCenter, text));//
+set(painter.end());//
+set(self.setPixmap(pixmap));//
+set(self.hold.keep());//
+end();//
+input(def release(self):);//
+set("""The working space is ready: the splash fades away once its hold is over.""");//
+set(self.hold.work_done());//
+end();//
+input(def mousePressEvent(self, event):);//
+set(self.clicked.emit());//
+set(self.hold.end());//
+end();//
+end();//
+input(def make_splash():);//
+set("""The window that shows at once while Zygote builds and finds its place: the picture in full color, the symbol in the middle, "Zygote" in bold with "integrated development);//
+generic(    environment" and ZIDE under it, the version, and the copyright on the bottom edge (black words floating over the picture, no background of their own).);//
+generic(    """);//
+event(from PySide6.QtCore import Qt);//
+event(from PySide6.QtGui import QColor, QFont, QIcon, QPainter);//
+event(from ui_ux.backdrop import backdrop_pixmap);//
+set(pixmap = backdrop_pixmap(560, 380, veil=0));//
+set(painter = QPainter(pixmap));//
+set(painter.setPen(QColor("#000000")));//
+set(painter.drawRect(0, 0, pixmap.width() - 1, pixmap.height() - 1));//
+set(icon = QIcon(str(core.ICON_FILE)).pixmap(96, 96));//
+branch(if not icon.isNull():);//
+path();//
+set(painter.drawPixmap((pixmap.width() - 96) // 2, 24, icon));//
+bend();//
+;@beginvar
+generic(lines = ();//
+generic(	(26, True, 130, "Zygote"),);//
+generic(	(11, True, 170, "integrated development environment"),);//
+generic(	(16, True, 190, "ZIDE"),);//
+generic(	(11, True, 222, core.tool_version()),);//
+generic(	(9, True, 356, "\u00a9 Luis R. Lopez (RedHorseVR). All rights reserved."),);//
+generic());//
+;@endvar
+loop(for size, bold, top, text in lines:);//
+set(font = QFont());//
+set(font.setPointSize(size));//
+set(font.setBold(bold));//
+set(painter.setFont(font));//
+set(painter.drawText(pixmap.rect().adjusted(0, top, 0, 0), Qt.AlignHCenter | Qt.AlignTop, text));//
+lend();//
+set(painter.end());//
+set(return Splash(pixmap, Qt.WindowStaysOnTopHint));//
+end();//
+input(def end_splash(window, splash, why):);//
+set("""The splash goes (once). When it goes before the working space is in, the Log says what was still loading.""");//
+branch(if not splash.isVisible():);//
+path();//
+set(return);//
+bend();//
+set(splash.hold.end());//
+set(pending = window.still_loading());//
+branch(if pending:);//
+path();//
+set(window.say(f'Start-up screen closed ({why}); still loading: {", ".join(pending)}.'));//
+bend();//
+end();//
+input(def show_window(window, splash):);//
+set("""The window shows at once, behind the splash. The splash waits for the working space only (the project folder in the folder view and);//
+generic(    the project tree); a click on it or 30 seconds end it sooner.""");//
+set(window.show());//
+set(notice = getattr(window, "core_notice", None));//
+branch(if notice:);//
+path();//
+set(splash.show_notice(notice));//  what was updated: the splash stays until it is clicked
+bend();//
+set(splash.raise_());//
+set(splash.clicked.connect(functools.partial(end_splash, window, splash, "clicked")));//
+branch(if not window.still_loading():);//
+path();//
+set(splash.release());//
+set(return);//
+bend();//
+set(window.working_space_ready.connect(splash.release));//
+branch(if notice:);//
+path();//
+set(return);//  the notice is read, then clicked away: no cap
+bend();//
+set(QTimer.singleShot( SPLASH_CAP_MS, functools.partial(end_splash, window, splash, f"{SPLASH_CAP_MS // 1000} s passed"), ));//
+end();//
+input(def open_then_show(window, splash, folder):);//
+set("""Open the project while the window is still hidden (its saved place and bars are put back first), then show it, before any question.""");//
+branch(try:);//
+path();//
+set(window.open_project(folder, functools.partial(show_window, window, splash)));//
+path(finally:);//
+branch(if not window.isVisible():);//
+path();//
+set(show_window( window, splash ));//  a project that fails to open still gets its window, with the error on it
+bend();//
+bend();//
+end();//
+input(def reopen_chatbot(folder):);//
+set("""Does the Chatbot tab open at the start of this project? (Z 2.19.60) Always when no chat address is ticked yet (the set-up page, in front); otherwise when it was open when it was left (Z 2.19.52: written when it changes, on this computer).""");//
+set(project = core.clean_path(folder));//
+set(return core.chatbot_open(project) or not core.chosen_chatbot(project));//
+end();//
+input(def heal_command():);//
+set("""The move check: when the `zygote` command on the PATH points at a Zygote folder that is gone, point it here. The sentence for the Log, or None.);//
+generic(    A failure is shown in the Log too; Zygote itself starts from where it sits and does not need the command.);//
+generic(    """);//
+event(import pathsetup);//
+branch(try:);//
+path();//
+set(return pathsetup.heal(core.ZYGOTE_ROOT));//
+path(except OSError as error:);//
+set(return f'The command "zygote" could not be repaired: {error}');//
+bend();//
+end();//
+input(def main(argv):);//
+set(parser = argparse.ArgumentParser( prog="Zygote", description="Floating project window: version, run, commit, drop a build ZIP.", ));//
+set(parser.add_argument("--project", help="folder of the project to open"));//
+set(parser.add_argument( core.USE_ENV_SWITCH, help="Z 2.19.126.7: run with the environment of this folder (a merged test copy has none of its own); the requirements are still checked", ));//
+set(parser.add_argument( core.COLOR_SWITCH, help="Z 2.19.126.7: the outer color of this window for this run only (nothing is saved)", ));//
+set(parser.add_argument( core.TITLE_SWITCH, help="Z 2.19.126.7: the name in the title of this window for this run only (nothing is saved)", ));//
+set(parser.add_argument( core.VERSION_SWITCH, help="Z 2.19.126.7: the version in the title of this window for this run only (nothing is saved)", ));//
+set(parser.add_argument( core.UPDATED_SWITCH, action="store_true", help="this start follows an update (the old Zygote passes it on; nothing is written to disk)", ));//
+set(parser.add_argument( core.CHATBOT_SWITCH, action="store_true", help="the Chatbot window was open before the restart: it opens again (nothing is written to disk)", ));//
+set(args = parser.parse_args(argv));//
+branch(if args.use_env:);//
+path();//
+set(bootstrap.borrow(args.use_env));//
+bend();//
+set(problem = bootstrap.stale_reason());//
+branch(if problem:);//
+path();//
+set(raise RuntimeError( problem ));//  fail loud (crash log + message box): a shortcut skips the bootstrap
+bend();//
+set(core.LAUNCH["title"] = args.title or "");//
+set(core.LAUNCH["version"] = args.version or "");//
+set(app = QApplication([sys.argv[0]]));//
+branch(if args.project and InstanceGuard.ask_running( core.clean_path(args.project) ):);//  one window per project: the one that runs is brought to the front (Z 2.19.126.50: a start with no project is a blank session: as many as the person opens)
+path();//
+set(return 0);//
+bend();//
+branch(if args.color:);//
+path();//
+set(Theme.outer = Theme.check_outer(args.color));//  Z 2.19.126.7: this run only, in memory
+bend();//
+set(Theme.apply(app));//  the look belongs to the project: it is applied when a project is opened
+set(splash = make_splash());//
+set(splash.show());//
+set(app.processEvents());//  the splash is on the screen before the window is built
+set(window = MainWindow(Path.cwd()));//
+branch(if args.project:);//
+path();//
+set(window.hold_instance(core.clean_path(args.project)));//
+bend();//
+set(healed = heal_command());//
+branch(if healed:);//
+path();//
+set(window.say(healed));//  a moved Zygote repaired the `zygote` command: said loudly, in the Log
+bend();//
+set(copy = pathsetup.separate_copy_notice(core.ZYGOTE_ROOT));//
+branch(if copy:);//
+path();//
+set(window.say(copy));//  a test copy next to the real Zygote: said once, in the Log
+bend();//
+branch(if args.project:);//
+path();//
+set(window.guarded(functools.partial(open_then_show, window, splash, args.project)));//
+branch(if not core.is_review_run():);//
+path();//
+set(QTimer.singleShot( 0, window, functools.partial(window.guarded, window.offer_core_update) ));//  a project behind the installed Zygote is offered the update, once per start
+bend();//
+path(else:);//
+set(show_window(window, splash));//
+set(QTimer.singleShot( 0, lambda: window.guarded(window.blank_start) ));//  Z 2.19.126.50: a start with no project is a blank session (the new-project panel first)
+bend();//
+branch(if args.project and not core.is_review_run() and (args.chatbot or reopen_chatbot(args.project)):);//
+path();//
+set(QTimer.singleShot( 0, window, functools.partial(window.guarded, window.open_chatbot) ));//  a restart that came from a press, or a window that was open when Zygote closed: the chat window comes back
+bend();//
+branch(if args.updated:);//
+path();//
+set(QTimer.singleShot( 0, window, functools.partial(window.show_toast, "Update complete") ));//  once, when the window is up
+bend();//
+set(return app.exec());//
+end();//
+branch(if __name__ == "__main__":);//
+path();//
+set(sys.exit(main(sys.argv[1:])));//
+bend();//
+
+;INSECTA EMBEDDED SESSION INFORMATION
+; 255 16777215 65280 16777088 16711680 32896 8421504 0 255 255 16777215 4227327 2097168
+;    _main.py   #   .
+; notepad.exe
+;INSECTA EMBEDDED ALTSESSION INFORMATION
+; 1210 83 799 852 1 110 378 72 CIRCUIT_PY.key 0
+;INSECTA EMBEDDED VIEW INFORMATION
+; colours language
+; comments 1
+; codetab Code tree
+; codeorder Code tree|Flow code|Objects
+; export _main.py

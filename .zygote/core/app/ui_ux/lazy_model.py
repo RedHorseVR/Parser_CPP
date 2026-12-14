@@ -9,7 +9,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QAbstractItemModel, QDateTime, QDir, QFileInfo, QFileSystemWatcher, QMimeData, QModelIndex, QTimer, Qt, QUrl, Signal
+from PySide6.QtCore import QAbstractItemModel, QDateTime, QDir, QFileInfo, QFileSystemWatcher, QMimeData, QModelIndex, QSize, QTimer, Qt, QUrl, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QFileIconProvider
 
@@ -34,6 +34,7 @@ class Node:
 
 
 class LazyModel(Tint, QAbstractItemModel):
+    STANDARD_ICON = 64                                         # Z 2.20.7: the size a small operating-system icon is drawn up to (the views scale it down to their own icon size)
     CASE_BLIND = os.name == 'nt'                               # Windows: DOS.key and dos.key are one file, so a mark is found by lower-case name too
     directoryLoaded = Signal(str)
     binDropped = Signal(list)                                  # paths dropped on the recycle bin row
@@ -54,6 +55,7 @@ class LazyModel(Tint, QAbstractItemModel):
         self.by_path = {'': self.root}
         self.keep = []                                         # nodes taken out of the rows stay alive while an old index may still point at them
         self.provider = QFileIconProvider()
+        self.grown_icons = {}                                  # Z 2.20.7: the enlarged copies of small operating-system icons (see grown)
         self.type_icons = {}                                   # file type icons without Windows' own overlays, by suffix
         self.marks = None                                      # {relative path: 'ok' | 'bad'} from the Git index (functional.git_marks); None until read
         self.marked = {}                                       # the icons with a mark drawn, by (path, state)
@@ -422,7 +424,7 @@ class LazyModel(Tint, QAbstractItemModel):
                 held = '\nLocked' if self.is_held(node.path) else ''
                 if not node.is_dir and core.is_handoff_name(node.name):
                     return core.handoff_tooltip(node.path) + held          # Z 2.19.126.40: a handoff shows its title and its envelope (pin 1625)
-                return node.name + held     # the whole name only (the lock mark takes room from the name); no path: the workbench says where we are
+                return node.name + '\n' + self.size_text(core.tree_size(node.path)) + held     # Z 2.19.126.80: the whole name, then the size (a folder: everything inside it); no path: the workbench says where we are
             if role == Qt.DecorationRole:
                 if node.icon is None:
                     node.icon = self.file_icon(node.path)
@@ -450,13 +452,34 @@ class LazyModel(Tint, QAbstractItemModel):
         picture = None if root is None else core.folder_picture(root, path)
         if picture is not None and picture.is_file():
             return QIcon(str(picture))
+        if path.name.lower() == '.gitignore' and core.GIT_FILE_ICON.is_file():          # Z 2.20.6 (Luis): .gitignore wears the drawn branch by itself
+            return QIcon(str(core.GIT_FILE_ICON))
         if path.suffix.lower() == '.lnk' and core.is_live_launcher_name(path.name):
             made = path.parent / core.DOT / 'user' / 'launcher.ico'
             if made.is_file():
                 return QIcon(str(made))
         if path.is_dir():
             return self.provider.icon(QFileIconProvider.Folder)
+        return self.grown(self.file_type_icon(path))
+
+    def grown(self, icon):
+        """Z 2.20.7 (Luis): an icon the operating system hands over in a small size only (a .scad file's 16 or 32 pixels) is drawn up to the standard size, so it is not a quarter of the
+        others in the icon view. The pictures that are big already, and Zygote's own, pass through unchanged. One decision (and one enlarged copy) per icon.
+        Z 2.20.8: the size is found by ASKING for the standard size (a shell icon lists no sizes, so the 2.20.7 test of the size list never fired); the icon engine answers with what it has."""
+        if not isinstance(icon, QIcon) or icon.isNull():
+            return icon
+        key = icon.cacheKey()
+        if key not in self.grown_icons:
+            pixmap = icon.pixmap(QSize(self.STANDARD_ICON, self.STANDARD_ICON))
+            small = not pixmap.isNull() and pixmap.width() < self.STANDARD_ICON
+            self.grown_icons[key] = QIcon(pixmap.scaled(self.STANDARD_ICON, self.STANDARD_ICON, Qt.KeepAspectRatio, Qt.SmoothTransformation)) if small else icon
+        return self.grown_icons[key]
+
+    def file_type_icon(self, path):
+        """The operating system's picture of a file (by its type, or the file itself for a program or a shortcut), as it comes."""
         suffix = path.suffix.lower()
+        if suffix == '.zip' and core.ZIPPER_ICON.is_file():                 # Z 2.20.5 (Luis): a zip file wears the zipper
+            return QIcon(str(core.ZIPPER_ICON))
         if suffix == '.ico':
             return QIcon(str(path))
         if suffix in ('.exe', '.lnk', '.scr'):                 # these carry a picture of their own: only the real file knows it

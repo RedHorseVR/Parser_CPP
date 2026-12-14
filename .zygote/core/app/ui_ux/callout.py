@@ -149,3 +149,55 @@ class LitHint(QObject):
         elif kind in (QEvent.Leave, QEvent.MouseButtonPress, QEvent.Hide):
             self.hide()
         return False
+
+
+class MenuCallouts(QObject):
+    """Z 2.19.126.93 (Luis): ONE callout bubble for EVERY item of a menu, in place of the plain tooltip (which looked like a small moving button). The menu's own hovered(action) shows it, the menu
+    hiding or an item with no words hides it, and the menu's plain tooltip is held back. It stands at the right edge of the menu, above the item, in screen coordinates (a small window of its own,
+    so it can stand outside the menu). No timer: only the menu's own events."""
+
+    def __init__(self, menu):
+        super().__init__(menu)
+        self.menu = menu
+        self.bubble = None
+        menu.hovered.connect(self.show_for)
+        menu.aboutToHide.connect(self.hide)
+        menu.installEventFilter(self)
+
+    def live(self):
+        if self.bubble is not None and not isValid(self.bubble):
+            self.bubble = None
+        return self.bubble
+
+    def words_of(self, action):
+        words = action.toolTip().strip()
+        return '' if not words or words == action.text().replace('&', '') or action.isSeparator() else words
+
+    def show_for(self, action):
+        words = self.words_of(action)
+        if not words:
+            self.hide()
+            return
+        if self.bubble is None:
+            self.bubble = CalloutBubble(self.menu, True)
+        bubble = self.bubble
+        bubble.set_words(words, 320)
+        box = self.menu.actionGeometry(action)
+        top_left = self.menu.mapToGlobal(box.topLeft())
+        screen = self.menu.screen().availableGeometry()
+        left = min(self.menu.mapToGlobal(self.menu.rect().topRight()).x() - 24, screen.right() - bubble.width() - 2)
+        above = max(screen.top() + 2, top_left.y() - bubble.height() + 2)
+        bubble.below = False
+        bubble.pointer_at = 34
+        bubble.move(left, above)
+        bubble.update()
+        bubble.show()
+
+    def hide(self):
+        if self.live() is not None:
+            self.bubble.hide()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.ToolTip:
+            return True                                  # the plain tooltip never shows: the bubble is the one way
+        return False

@@ -27,6 +27,22 @@ def ide_command(root):
     return [str(python), str(root / 'app' / 'main.py'), '--project', str(root)]
 
 
+def blank_command(root):
+    """The command that starts a BLANK Zygote session from this project's program: no --project, so it joins no window that is already open (Z 2.19.126.64). Nothing is run here."""
+    return ide_command(root)[:2]
+
+
+def tunnel_state(root):
+    """The Setup line about the MCP tunnel program: (sentence, present). It is present when it is on the PATH or in the bin folder."""
+    import shutil
+    import tunnelfetch
+    program = tunnelfetch.settings()[0]['program']
+    there = shutil.which(program) or tunnelfetch.installed(program, Path(root) / 'bin')
+    if there:
+        return f'{program}: there ({there})', True
+    return f'{program}: missing (the MCP button needs it)', False
+
+
 def whats_new(root):
     """(the version, the short lines) read from this Zygote's own release notes: app_tree\\notes\\RELEASE_NOTES_<VERSION>.md. No notes: no lines."""
     root = Path(root)
@@ -80,6 +96,24 @@ class Welcome:
             self.window.destroy()
         return process
 
+    def start_blank(self):
+        """Start another Zygote: a blank session, whatever project this Setup belongs to. The window stays; nothing else is started."""
+        return self.starter(blank_command(self.root), cwd=str(self.root))
+
+    def download_tunnel(self):
+        """The Download button (a person pressed it): the same fetch Setup runs, then the line says what happened."""
+        import tunnelfetch
+        self.tunnel_line.config(text='Downloading cloudflared ...')
+        self.window.update_idletasks()
+        try:
+            words = tunnelfetch.fetch(Path(self.root) / 'bin')
+        except RuntimeError as error:
+            words = str(error)
+        text, present = tunnel_state(self.root)
+        self.tunnel_line.config(text=text if present else words)
+        if present:
+            self.tunnel_button.pack_forget()
+
     def close(self):
         """The X and the Close button: start Zygote unless it is already open (then only end)."""
         if self.running:
@@ -96,7 +130,7 @@ class Welcome:
 
     def icon(self, window):
         icons = self.root / 'app_tree' / 'assets' / 'icons'
-        pictures = self.root / 'app' / 'assets'
+        pictures = self.root / 'app_tree' / 'assets' / 'PNG'
         try:
             if os.name == 'nt' and (icons / 'zygote.ico').is_file():
                 window.iconbitmap(str(icons / 'zygote.ico'))
@@ -127,13 +161,21 @@ class Welcome:
             self.label(f'What is new in {self.version}', 11, True, MUTED, pad=(16, 2))
             for line in self.news:
                 self.label('•  ' + line, 10, pad=(1, 0))
+        text, present = tunnel_state(self.root)
+        row = tk.Frame(self.window, bg=BACKGROUND)
+        row.pack(fill='x', padx=28, pady=(14, 0))
+        self.tunnel_line = tk.Label(row, text=text, bg=BACKGROUND, fg=FOREGROUND, anchor='w', font=('Segoe UI', 10))
+        self.tunnel_line.pack(side='left')
+        self.tunnel_button = tk.Button(row, text='Download', command=self.download_tunnel, bg=BUTTON, fg=FOREGROUND, relief='flat', padx=12, pady=2)
+        if not present:
+            self.tunnel_button.pack(side='left', padx=10)
         buttons = tk.Frame(self.window, bg=BACKGROUND)
         buttons.pack(fill='x', padx=28, pady=(20, 22))
         if help_file(self.root) is not None:
             tk.Button(buttons, text='README', command=self.read_help, bg=BUTTON, fg=FOREGROUND, relief='flat', padx=16, pady=5).pack(side='left')
         if self.running:
             tk.Button(buttons, text='Close', command=self.close, bg=BUTTON, fg=FOREGROUND, relief='flat', padx=16, pady=5).pack(side='right')
-            tk.Button(buttons, text='Start another Zygote', command=self.start_ide, bg=BUTTON, fg=FOREGROUND, relief='flat', padx=16, pady=5).pack(side='right', padx=8)
+            tk.Button(buttons, text='Start another Zygote', command=self.start_blank, bg=BUTTON, fg=FOREGROUND, relief='flat', padx=16, pady=5).pack(side='right', padx=8)
         else:
             tk.Button(buttons, text='Start Zygote', command=self.start_ide, bg=BUTTON, fg=FOREGROUND, relief='flat', padx=16, pady=5).pack(side='right')
         self.window.protocol('WM_DELETE_WINDOW', self.close)

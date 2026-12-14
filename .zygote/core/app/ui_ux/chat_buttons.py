@@ -224,13 +224,20 @@ class ChatButtons:
         conversation with an ID: it may know the project) or Introduce (a new chat); otherwise Push ZIP."""
         panel = self.panel
         texts = core.chatbot_texts()
-        if panel.page_signed_out or no_zip:
+        if panel.page_signed_out:
+            return texts['sign_in_first_label']                # Z 2.19.126.83 (Luis): the lit button of a signed-out page says what to do
+        if no_zip:
             return self.words.SEND_ZIP_LABEL
         if self.core_only():
             return texts['core_push_label']
         if panel.helper and self.request_due():
             return self.stage_word() or self.words.PUSH_REQUEST_LABEL
-        return {'ask': texts['flavor_ask_label'], 'introduce': texts['flavor_introduce_label']}.get(core.send_flavor(behind, panel.page_address(), panel.page_state), self.words.SEND_ZIP_LABEL)
+        flavor = core.send_flavor(behind, panel.page_address(), panel.page_state)
+        if flavor in ('ask', 'introduce'):
+            return texts['flavor_' + flavor + '_label']
+        if flavor != 'quiet' and core.send_reason(behind, panel.bubble_name()):                              # Z 2.19.126.75 (Luis, 2026-12-09): a LIT (yellow) push button always says Push request; the plain Push ZIP is the grey one
+            return self.words.PUSH_REQUEST_LABEL
+        return self.words.SEND_ZIP_LABEL
 
     def stage_word(self):
         """Z 2.19.126.5: while a push request is saved, the button names the stage (Pulling..., Merging..., Conflicts..., Testing..., Pushing...). '' when none is saved."""
@@ -282,13 +289,14 @@ class ChatButtons:
         if reason and panel.send_reason_told is not None and reason != panel.send_reason_told:
             panel.say(reason)
         panel.send_reason_told = reason or ''
+        panel.guide_note()                                                    # Z 2.19.126.98: the first-run guide reads the panel again (signed in, lit)
 
     def core_bubble(self, behind):
-        """Z 2.19.126.35: the bubble of Push CORE (from data): the name, what it does and does not do, then both core versions on one line."""
+        """Z 2.19.126.70: the bubble of Push CORE (from data): your chatbot's name, the core that goes, and that no project file changes. No old number."""
         texts = core.chatbot_texts()
         name = self.panel.bubble_name()
-        old, new = behind['core']
-        return texts['core_push_bubble'].format(name=name) + '\n' + texts['core_push_versions'].format(name=name, old=old or 'no core', new=new)
+        new = behind['core'][1]
+        return texts['core_push_bubble'].format(name=name, new=new)
 
     plain_icon = None                                        # Z 2.19.126.35: the push button's own picture (the bar gives it one), kept while Push CORE shows its picture, and put back after
     plain_size = None

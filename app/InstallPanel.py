@@ -10,6 +10,7 @@ import importlib.util
 import subprocess
 import sys
 
+import Language
 import Needs
 
 SHOWN_LAST = 4  #   pip's last lines repeated under a failure
@@ -80,9 +81,9 @@ class Panel:
         """Make the window. Raises tk_module.TclError when there is no display."""
         self.tk = tk_module
         self.window = tk_module.Tk()
-        self.window.title("Parser_Cpp - what the parser needs")
+        self.window.title("%s - what the parser needs" % Language.get("name"))
         self.window.protocol("WM_DELETE_WINDOW", self.close)
-        tk_module.Label(self.window, text="Parser_Cpp needs something that is not installed in the Python that is running it.", anchor="w", justify="left").pack(fill="x", padx=10, pady=(10, 2))
+        tk_module.Label(self.window, text="%s needs something that is not installed in the Python that is running it." % Language.get("name"), anchor="w", justify="left").pack(fill="x", padx=10, pady=(10, 2))
         tk_module.Label(self.window, text="This Python: %s" % sys.executable, anchor="w", justify="left").pack(fill="x", padx=10, pady=(0, 8))
         missing_names = set(need.name for need in self.declaration.missing())
         for need in self.declaration.required():

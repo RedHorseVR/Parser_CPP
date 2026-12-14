@@ -1,5 +1,35 @@
 {
-  "names": ["main.py", "__main__.py", "app.py", "run.py"],
-  "folders": ["", "app", "app_tree"],
-  "history": 6
+  "names": [
+    "main.py",
+    "__main__.py",
+    "app.py",
+    "run.py"
+  ],
+  "folders": [
+    "",
+    "app",
+    "app_tree"
+  ],
+  "history": 6,
+  "signatures": [
+    "if __name__ == '__main__'",
+    "if __name__ == \"__main__\""
+  ],
+  "scan_folders": [
+    "",
+    "app",
+    "app_tree",
+    "src"
+  ],
+  "scan_suffixes": [
+    ".py"
+  ],
+  "scan_max_files": 200,
+  "scan_head_bytes": 200000,
+  "own_entry": "app/main.py",
+  "starter": "\"\"\"Starting point of this project. Zygote made this file so the project has an entry point; replace its body with your program.\"\"\"\n\n\ndef main():\n    print('Hello from this project')\n\n\nif __name__ == '__main__':\n    main()\n",
+  "starter_language": "PYTHON",
+  "starter_blank": "\"\"\"This project is blank. Zygote made this file so the project has an entry point.\n\nHook up a chatbot (Chatbot window) and tell it what you want to build; replace this file's body with your program.\"\"\"\n\n\ndef main():\n    print('Hello from this blank project')\n\n\nif __name__ == '__main__':\n    main()\n",
+  "starter_files": "\"\"\"Let's build with the files you gave me.\n\nThese came with the project ({count} files{top}):\n{names}\n\nHook up a chatbot (Chatbot window) and tell it what to build with them; replace this file's body with your program.\"\"\"\n\n\ndef main():\n    print('Hello from this project')\n\n\nif __name__ == '__main__':\n    main()\n",
+  "starter_top": 10
 }

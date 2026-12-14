@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 BIN = Path('.zygote') / 'bin'
+ENV_LOCATION = 'ZYGOTE_LOCATION'                          # Z 2.20.17: the two user variables every project shortcut names (Windows); core.py reads these names from here
+ENV_PYTHON = 'ZYGOTE_PYTHON'
 WINDOWS = os.name == 'nt'
 COMMAND = 'zygote.cmd' if WINDOWS else 'zygote'
 REOPEN = 'Close and reopen any terminal that is open: it still has the old PATH.'
@@ -38,12 +40,64 @@ def read_path():
 def write_path(entries):
     if not WINDOWS:
         raise RuntimeError('The PATH of a Linux user is not written as a list; Linux uses a link (see add and heal).')
-    import ctypes
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, 'Path', 0, winreg.REG_EXPAND_SZ, ';'.join(entries))
-    result = ctypes.c_long()                                  # tell the running Windows that the environment changed (new terminals see it)
+    announce()
+
+
+def announce():
+    """Tell the running Windows that the environment changed (new terminals see it)."""
+    import ctypes
+    result = ctypes.c_long()
     ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, 'Environment', 2, 5000, ctypes.byref(result))
+
+
+# ---- the two variables of the shortcuts (Z 2.20.17) --------------------------------------------------------------------------------------
+def python_path(root):
+    """Zygote's own windowless Python: the environment's pythonw.exe (.venv for a deployed folder). Raises when it is not there."""
+    root = Path(root)
+    env = root / '.venv' if (root / 'deploy.json').is_file() else root / '.zygote' / 'env'
+    path = env / 'Scripts' / 'pythonw.exe'
+    if not path.is_file():
+        raise RuntimeError(f'{path} was not found. Run the setup for your system first (the setup folder) so that Zygote builds its environment.')
+    return path
+
+
+def wanted_variables(root):
+    """The two values this Zygote would write: its folder and its pythonw.exe."""
+    return {ENV_LOCATION: str(Path(root).resolve()), ENV_PYTHON: str(python_path(root).resolve())}
+
+
+def read_variable(name):
+    """One of the user's variables as Windows holds it (Windows only; None when it is not set)."""
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment') as key:
+        try:
+            return winreg.QueryValueEx(key, name)[0]
+        except FileNotFoundError:
+            return None
+
+
+def variables_current(root):
+    """True when both variables hold what this Zygote would write now. Other systems: True (they have no such variables yet)."""
+    if not WINDOWS:
+        return True
+    return all(read_variable(name) is not None and same(read_variable(name), value) for name, value in wanted_variables(root).items())
+
+
+def set_variables(root):
+    """ONE press of Setup (the person's authorization): write ZYGOTE_LOCATION and ZYGOTE_PYTHON for this user, in this process (no setx, no batch file), then tell Windows.
+    Returns the sentence for the Log. Windows only for now: another system says so and writes nothing."""
+    if not WINDOWS:
+        return 'The Zygote variables (ZYGOTE_LOCATION, ZYGOTE_PYTHON) are written on Windows only for now; nothing was written here.'
+    import winreg
+    values = wanted_variables(root)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_SET_VALUE) as key:
+        for name, value in values.items():
+            winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
+    announce()
+    return f'{ENV_LOCATION} = {values[ENV_LOCATION]} and {ENV_PYTHON} = {values[ENV_PYTHON]} are set for this user. {REOPEN} Shortcuts may need a sign-out and sign-in first.'
 
 
 def link_file():
@@ -136,7 +190,7 @@ def separate_copy_notice(root, found=None):
     if found is None or same(found, root):
         return None
     return (f'This Zygote ({Path(root)}) is a separate copy: the zygote command still starts the one in {Path(found)}. '
-            f'When the test is over, delete this folder; to make this one the real Zygote instead, run Setup.bat in it.')
+            f'When the test is over, delete this folder; to make this one the real Zygote instead, run the setup for your system in it (the setup folder).')
 
 
 if __name__ == '__main__':

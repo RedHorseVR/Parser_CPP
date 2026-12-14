@@ -9,6 +9,8 @@ from pathlib import Path
 
 LOG = Path(__file__).resolve().parents[1] / '.zygote' / 'logs' / 'zygote_error.log'
 CRASH = LOG.with_name('crash.log')
+CRASH_LIMIT = 1_000_000                                   # Z 2.20.17: a crash.log longer than this is cut at the next start to its last KEEP bytes (a Windows COM report once filled it past 3.7 MB)
+CRASH_KEEP = 200_000
 CRASH_FILE = None                                         # kept open for the whole run: a native crash (the web engine) writes its Python stacks here
 
 
@@ -48,12 +50,31 @@ def hook(kind, error, trace):
         pass
 
 
+def trim_crash_log(path=None, limit=None, keep=None):
+    """At start (no timer): a crash log past the limit keeps its last `keep` bytes, beginning at a whole line, under one line that says what was cut. Returns True when it was cut."""
+    path = Path(path or CRASH)
+    limit, keep = limit or CRASH_LIMIT, keep or CRASH_KEEP
+    try:
+        size = path.stat().st_size
+        if size <= limit:
+            return False
+        with open(path, 'rb') as source:
+            source.seek(size - keep)
+            tail = source.read().decode('utf-8', errors='replace')
+        tail = tail.split('\n', 1)[-1]
+        path.write_text(f'--- cut at start: the log was {size} bytes, only the last {keep} are kept\n{tail}', encoding='utf-8')
+    except OSError:
+        return False
+    return True
+
+
 def install():
     """Uncaught Python errors go to zygote_error.log; a NATIVE crash (no Python error at all, the process just dies) is written by faulthandler to crash.log, so a dead run leaves a log (Z 2.19.94)."""
     global CRASH_FILE
     sys.excepthook = hook
     try:
         CRASH.parent.mkdir(parents=True, exist_ok=True)
+        trim_crash_log()
         CRASH_FILE = open(CRASH, 'a', encoding='utf-8')
         CRASH_FILE.write(f'--- started {datetime.datetime.now().astimezone().isoformat(timespec="seconds")} {version()}\n')
         CRASH_FILE.flush()
