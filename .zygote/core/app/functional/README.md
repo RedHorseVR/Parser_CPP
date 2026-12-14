@@ -49,3 +49,4 @@ Z_2.20.21: core.ui_texts has new_project_review_one.
 - Z 2.20.25.6: core.give_setup/give_setup_scripts refresh the stock launch file and scripts; core.readme_install; log_window.DEFAULT 0 h 15 min.
 - Z 2.20.25.7: core.add_install_section (README Install section for existing projects, run by update_core).
 - Z 2.20.25.8: core.ensure_readme, core.set_readme_declined (README by default, the person's no is kept).
+- Z 2.20.25.9: readme_install wording (setup folder, icons).

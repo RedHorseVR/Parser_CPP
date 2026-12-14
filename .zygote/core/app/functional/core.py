@@ -7566,7 +7566,7 @@ def readme_install(project):
     if clean_path(project) == ZYGOTE_ROOT:
         return f'Get the project from https://github.com/RedHorseVR, then run {scripts}. Setup builds the environment, puts the command `zygote` on your path and writes the variable `ZYGOTE_LOCATION`. Python 3.11 or newer is needed first.'
     return (f'{project_name(project)} is installed with Zygote (Zide), so install Zygote first: get it from https://github.com/RedHorseVR and run its setup (it writes the variable `ZYGOTE_LOCATION`). '
-            f'Then run {scripts} in this project. The script finds Zygote, says what is missing if it cannot, and opens this project.')
+            f'Then run the setup script for your system in this project\'s `setup` folder: {scripts}. It sets the project up on this computer (the project icons and the shortcut), finds Zygote, says what is missing if it cannot, and opens this project.')
 
 
 def set_readme_declined(project, declined):
