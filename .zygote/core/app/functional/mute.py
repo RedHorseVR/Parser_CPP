@@ -84,6 +84,29 @@ class WindowsMuter(Muter):
         self.endpoint().SetMute(1 if on else 0, None)
 
 
+class MuteHold:
+    """Z 2.20.25.29 (Luis): the ONE owner of the mute. The speakers and the microphone are shared by every chat window of this Zygote, and each muter remembers only one "I muted it": a second window that pressed
+    Pause overwrote that memory and its Play then un-muted the wrong way. So only the window that muted may press Pause or Play of the mute; the others only SHOW that it is muted (and by whom).
+    The owner is a (key, name) pair; it is memory only."""
+
+    def __init__(self):
+        self.owner = None
+
+    def take(self, key, name):
+        self.owner = (key, name)
+
+    def release(self, key):
+        if self.owner is not None and self.owner[0] == key:
+            self.owner = None
+
+    def other(self, key):
+        """The name of the window that holds the mute when it is not `key`, else None."""
+        return self.owner[1] if self.owner is not None and self.owner[0] != key else None
+
+
+HOLD = MuteHold()
+
+
 def make_muter(platform=None, device='speakers'):
     """The muter of this operating system for the speakers or the microphone (the base one, which says unavailable, for every other)."""
     platform = platform or sys.platform

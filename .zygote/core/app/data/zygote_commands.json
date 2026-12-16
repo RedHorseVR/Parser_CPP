@@ -1,0 +1,19 @@
+{
+  "intro": "These are the command words Zygote understands in your messages. Write a command in capital letters on a line of its own, then your words: {list}. More commands will be added to this list.",
+  "commands": [
+    {
+      "words": "PULL REQUEST",
+      "does": "a ZIP comes with this message; Zygote takes that ZIP and lights Pull for it",
+      "card": "zip",
+      "needs_zip": true,
+      "opens_dialog": false
+    },
+    {
+      "words": "HANDOFF",
+      "does": "a file for ANOTHER Zygote project comes with this message, its file name starting with HANDOFF; Zygote offers it on the HANDOFF button",
+      "card": "handoff",
+      "needs_zip": false,
+      "opens_dialog": false
+    }
+  ]
+}

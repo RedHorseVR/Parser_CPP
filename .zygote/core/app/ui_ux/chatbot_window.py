@@ -260,7 +260,7 @@ class ChatbotWindow(QWidget):
                 return
         self.view.setFocus()
         self.page.runJavaScript(f'document.execCommand("insertText", false, {json.dumps(email)});')
-        self.say(f'Email pasted: {email}', 'Email pasted')
+        self.say('Email pasted', 'Email pasted')            # Z 2.20.25.23 (Luis): the Log names the action, never the address
 
     # ---- Build mode ----------------------------------------------------------------------------------------------------------
     def build_mode(self):

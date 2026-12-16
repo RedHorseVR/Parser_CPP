@@ -34,3 +34,6 @@ __pycache__/
 
 # What a chatbot generated through MCP (temp folder): never committed or shipped.
 /app_tree/temp/
+
+# The launcher icon Setup makes holds this computer's paths: never committed or shipped.
+*_zide

@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from functional import core
 from ui_ux.theme import Theme
@@ -21,7 +21,6 @@ OTHER_HINT = "Paste the address of your chatbot's chat page"
 MARK = '\u2605 '                                          # the star of a chatbot the project already has (the color is never the only sign)
 HAVE_TEXT = {'dark': QColor('#f2d000'), 'light': QColor('#8a6d00')}   # yellow TEXT (no yellow background) for the project's own chatbots; the light theme gets a dark gold, yellow would not read on white
 ADD_QUESTION = 'Add this chatbot to your project?'
-SHARE_TICK = 'Also share this login with Zygote, so other projects open it signed in'      # Z 2.20.17 (Luis): on by default; unticked keeps the login tied to this one project
 HAVE_TIP = 'A chat this project already has. It opens where you left it.'                    # Z 2.20.17: the hover texts of the picker
 NEW_TIP = 'This opens a login to this chatbot.'
 
@@ -34,7 +33,6 @@ class ChatbotSetup(QWidget):
     def __init__(self, project, helper=None):
         super().__init__(None)
         self.project = project
-        self.share_login = False                           # Z 2.20.17: what the tick of the add question said (the last time it was asked)
         self.helper = helper                               # None = the primary chat; else a helper's id: it reads the project's chatbots but keeps its choice in its own record
         self.setObjectName('chatsetup')
         self.setAttribute(Qt.WA_StyledBackground, True)
@@ -98,6 +96,14 @@ class ChatbotSetup(QWidget):
         self.combo.blockSignals(False)
         self.other.setVisible(self.combo.currentText() == OTHER)
 
+    def choose_new(self, url):
+        """Z 2.20.25.17: select the plain new-chat line of this address (never the starred one). True when the list has it."""
+        for at in range(self.combo.count()):
+            if self.combo.itemData(at) == url and not self.combo.itemText(at).startswith(MARK):
+                self.combo.setCurrentIndex(at)
+                return True
+        return False
+
     def preselect(self, url):
         """The picker opens on the chatbot this panel is using now (the same site), when the list has it."""
         site = urlparse(url or '').netloc
@@ -127,17 +133,9 @@ class ChatbotSetup(QWidget):
 
     def ask_add(self, url):
         """The question before a new chatbot enters the project's list. A chatbot the project already has just opens (no question, no new line). Tests replace this.
-        Z 2.20.17: when Zygote holds no stored login of this chatbot yet, the question carries the tick "Also share this login with Zygote" (on); `self.share_login` says what it was."""
+        Z 2.20.25.29 (Luis): no login tick, no login copy: the chat opens at its sign-in page."""
         box = QMessageBox(QMessageBox.Question, 'Zygote — chatbot', f'{ADD_QUESTION}\n\n{core.chatbot_name(url)}   {url}', QMessageBox.Yes | QMessageBox.No, self)
-        tick = None
-        if core.stored_profile(url) is None and not self.helper:
-            tick = QCheckBox(SHARE_TICK)
-            tick.setChecked(True)
-            tick.setToolTip('The login is copied into Zygote the next time this project opens (the copy needs the chat closed). Other projects then open this chatbot signed in. Untick to keep it with this project only.')
-            box.setCheckBox(tick)
-        answered = box.exec() == QMessageBox.Yes
-        self.share_login = bool(tick is not None and tick.isChecked())
-        return answered
+        return box.exec() == QMessageBox.Yes
 
     def connect_pressed(self):
         """Keep the address and tell the panel. A wrong address is said, nothing is kept."""
@@ -154,16 +152,7 @@ class ChatbotSetup(QWidget):
                 if not known and not self.ask_add(url):
                     return                                 # Cancel: nothing is saved, the picker stays as it was
                 core.add_chosen_chatbot(self.project, url)
-                if not known and self.share_login:
-                    core.request_share(self.project, url)       # Z 2.20.17: stored in Zygote at the project's next open, once the chat has been logged in to
-                    self.heard.emit(f'{core.chatbot_name(url)}: its login will be stored in Zygote the next time this project opens.')
         except core.ZygoteError as error:
             self.heard.emit(str(error))
             return
-        try:                                               # Z 2.20.17 (Luis): Zygote's stored login is picked up silently, before the page loads; a copy that cannot be made is said and the chat still opens (log in by hand)
-            said = core.carry_in_profile(self.project, url)
-        except core.ZygoteError as error:
-            said = f'ERROR: {error}'
-        if said:
-            self.heard.emit(said)
         self.connected.emit(url, not known)

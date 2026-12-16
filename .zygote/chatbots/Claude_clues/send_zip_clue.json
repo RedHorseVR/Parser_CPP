@@ -2,7 +2,7 @@
   "action": "send_zip",
   "chatbot": "Claude",
   "site": "claude.ai",
-  "written": "2026-12-13T23:26:07",
+  "written": "2026-12-16T12:01:29",
   "steps": [
     "found the message box",
     "focused it",

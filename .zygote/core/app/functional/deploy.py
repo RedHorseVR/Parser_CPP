@@ -35,6 +35,7 @@ def settings(project):
 
 
 TARGETS = ('folder', 'exe')                  # folder: start files + program (no exe: Defender leaves it alone); exe: the self-extracting program
+WINDOW_START = 'start_window.bat'                                      # Z 2.20.25.12 (Luis, top pin): the Windows launcher of a program WITH a window: `start` lets go of it and pyw has no console, so no console is left open. A program without a window keeps start.bat (it blocks and its output is a wire)
 START_FILES = ('start.bat', 'start.sh', 'start.command')              # the hand-written TEMPLATES in tools\deploy: Deploy copies each one into program\ under the program's name in capitals (VFLOW.bat), never as start.*
 SETUP_FILES = ('setup.bat', 'setup.sh', 'setup.command')              # the only files at the top of the folder: each runs program\\deploy_setup.py
 SETUP_SCRIPT = core.zpath(core.ZYGOTE_ROOT, 'tools', 'deploy', 'deploy_setup.py')
@@ -548,7 +549,7 @@ def build_folder(project, dest=None, into=False):
     file_icon = core.file_icon(project)
     file_icon = file_icon if file_icon and Path(file_icon).suffix.lower() == '.ico' else None
     wanted = dict(plan(project), gate=True, command=command, icon=ICON_NAME if icon else '', file_icon=FILE_ICON_NAME if file_icon else '', **file_type(project))       # data for deploy_run.py and setup: the environment is built only when setup is run
-    sources = [RUN_SCRIPT, SETUP_SCRIPT, PACKAGE_README] + [START_DIR / name for name in START_FILES + SETUP_FILES]
+    sources = [RUN_SCRIPT, SETUP_SCRIPT, PACKAGE_README] + [START_DIR / name for name in START_FILES + (WINDOW_START,) + SETUP_FILES]
     for source in sources:
         if not source.is_file():
             raise ZygoteError(f'The start file is missing: {source}. Unpack the build ZIP again.')
@@ -574,7 +575,7 @@ def build_folder(project, dest=None, into=False):
     shutil.copyfile(SETUP_SCRIPT, program / 'deploy_setup.py')
     shutil.copyfile(PACKAGE_README, program / 'README_RUNTIME.md')
     for template, name in launcher_names(command).items():         # the launchers live inside program\\ (hidden from the top), named for the program in capitals; copies of the hand-written templates, never generated
-        shutil.copyfile(START_DIR / template, program / name)
+        shutil.copyfile(START_DIR / (WINDOW_START if template == 'start.bat' and wanted['window'] else template), program / name)      # the data (window yes or no) picks the template: the launcher itself has no conditional
         (program / name).chmod(0o755)
     if icon:
         shutil.copyfile(icon, program / ICON_NAME)                                 # the icon of the shortcuts setup writes

@@ -1,7 +1,7 @@
 {
   "note": "Words shown in the main window. Change them here: no build is needed. 'run_test_label' is under the program icon (top right); 'run_test_tip' is its tooltip; 'project_location' is the caption of the Location line; 'location_tick' and its tip belong to the tick beside it; 'location_grey' is the color of the place. Z 2.19.126.98: 'new_project_header' and 'new_project_drop_box' are the words of the new-project panel; 'guide_*' are the first-run welcome and the bubbles that lead a new project's first minutes (pick a chatbot, sign in, press the introduction).",
   "run_test_label": "Run test",
-  "run_test_tip": "This runs the product as if it was executed independently of Zygote. You can also drag a file onto this icon: it is given to the product as its input.",
+  "run_test_tip": "You may drop files here, or click it to run.",
   "project_location": "Workbench location",
   "location_tick": "Absolute",
   "location_tick_tip": "Ticked: the whole path on this computer. Not ticked: where you are in the workbench (root is the project's top folder).",
@@ -22,12 +22,17 @@
   "new_project_review_files": "Create a project with {count} detected? Review the settings below, then press Create.",
   "new_project_review_one": "Create a project with one file detected? Review the settings below, then press Create.",
   "new_project_review_stem": "Stem cell detected: {zip}. Review the settings below, then press Create.",
-  "new_project_no_git": "Heads up: a project made from this folder is a copy with no Git history. To keep the history, open the folder as a project instead.",
+  "new_project_no_git": "Heads up: a project made from this folder is a copy. Its .git is kept zipped apart (never sent to the chat) and after the first pull you are asked whether to set Git up with it. To work in the folder itself, open it as a project instead.",
+  "new_project_keep_out_tip": "Tick to keep this folder out of the chat's ZIP. It still comes into the project whole (the code can use its data), gets a .zignore label and a line in .gitignore. From 300 MB it is ticked for you.",
   "new_project_stem_question": "This is a stem cell. Complete the name of the new project (it starts with {prefix}).",
   "new_project_drop_box": "Drop a folder, or some files, here",
   "guide_welcome": "Welcome to a new Zygote project",
   "guide_instruction": "Please log into your favorite chatbot and press the Introduction button when it lights up",
   "guide_pick": "Please select a chatbot from our supported list: {names}. More are added as we test them.",
   "guide_sign_in": "Sign in to your chatbot on the page below. The button lights up when you are in.",
-  "guide_introduce": "Press {button}: it puts the introduction of this project into the chat's box."
+  "guide_introduce": "Press {button}: it puts the introduction of this project into the chat's box.",
+  "new_project_keep_out_file_tip": "Tick to keep this file out of the ZIP that goes to the chat. It still comes into the project as it is.",
+  "creating_busy": "Analyzing your files and making the project…",
+  "sending_busy": "Working on your project …",
+  "deploying_busy": "Deploying the program…"
 }

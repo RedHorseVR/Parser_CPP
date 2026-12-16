@@ -28,7 +28,7 @@ class CalloutBubble(QWidget):
         CalloutBubble.SHOWN.discard(self)
         super().hideEvent(event)
 
-    def __init__(self, window, outside=False):
+    def __init__(self, window, outside=False, blue=False):
         if outside:                                     # Z 2.19.96: a torn-off window's buttons are at its very top: the bubble is a small window of its own (owned by that window, so it goes with it) that can stand above it
             super().__init__(window, Qt.ToolTip | Qt.FramelessWindowHint)
             self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -36,6 +36,8 @@ class CalloutBubble(QWidget):
         else:
             super().__init__(window)
         self.outside = outside
+        if blue:                                        # Z 2.20.25.29 (Luis): a blue bubble for a button that explains itself (Build ZIP), lit or grey
+            self.FILL, self.EDGE = '#cfe6ff', '#1f5fa8'
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.setObjectName('callout')
         self.words = ''
@@ -76,8 +78,9 @@ class LitHint(QObject):
     QUARTER_LEAST = 260                                 # the bubble is a quarter of the window wide, but never narrower than this
     """Owns one bubble for one button. set_reason(text): the words (empty = the button is not lit, nothing shows). The button's events do the rest."""
 
-    def __init__(self, button, reason=''):
+    def __init__(self, button, reason='', blue=False):
         super().__init__(button)
+        self.blue = blue
         self.button = button
         self.reason = reason
         self.bubble = None
@@ -106,7 +109,7 @@ class LitHint(QObject):
             self.bubble = None
         outside = bool(getattr(window, 'bubbles_outside', False))
         if self.bubble is None:
-            self.bubble = CalloutBubble(window, outside)
+            self.bubble = CalloutBubble(window, outside, self.blue)
         self.bubble.set_words(self.reason, max(self.QUARTER_LEAST, window.width() // 4))
         if outside:
             self.show_outside(window)

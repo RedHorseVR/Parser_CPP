@@ -229,7 +229,7 @@ class LazyModel(Tint, QAbstractItemModel):
         """The folders first, then the files, each by the sort column (the other way round when descending). With system_first, the project's top shows
         the system block before them, in a fixed order that the sort setting does not change: the launcher (Zygote's shortcut), the blue folders (.git, .zygote,
         zip), the other system files and the green dot folders. Everything else is the person's work and follows the sort setting."""
-        wanted = [entry for entry in entries if entry[1] or not self.dirs_only]
+        wanted = [entry for entry in entries if (entry[1] or not self.dirs_only) and not core.is_office_lock(entry[0])]        # Z 2.20.25.17 (Luis): the ~$ lock files Word makes are not shown
         backwards = self.sort_order == Qt.DescendingOrder
         pinned = []
         if self.system_first and node is not None and self.project_root is not None and Path(node.path).as_posix() == Path(self.project_root).as_posix():
@@ -310,6 +310,16 @@ class LazyModel(Tint, QAbstractItemModel):
         node = self.find(path)
         if node is not None and node.loaded:
             self.scout.want(node.path, 'reload', fresh=True)
+
+    def forget_icon(self, path):
+        """Z 2.20.25.14 (Luis): the picture of one item is chosen again now (a folder just marked .zignore wears its decoration at once, not after a restart)."""
+        node = self.find(path)
+        if node is None:
+            return
+        node.icon = None
+        index = self.index_of(node)
+        if index.isValid():
+            self.dataChanged.emit(index, index, [Qt.DecorationRole])
 
     def reload(self, path):
         """Read a folder again now (after the program itself changed it)."""
@@ -452,6 +462,8 @@ class LazyModel(Tint, QAbstractItemModel):
         picture = None if root is None else core.folder_picture(root, path)
         if picture is not None and picture.is_file():
             return QIcon(str(picture))
+        if path.is_dir() and core.is_zignored(path) and core.ZIGNORE_FOLDER_ICON.is_file():          # Z 2.20.25.13 (Luis): a folder kept out of chatbot pushes wears the Z under the do-not-enter ring
+            return QIcon(str(core.ZIGNORE_FOLDER_ICON))
         if path.name.lower() == '.gitignore' and core.GIT_FILE_ICON.is_file():          # Z 2.20.6 (Luis): .gitignore wears the drawn branch by itself
             return QIcon(str(core.GIT_FILE_ICON))
         if path.suffix.lower() == '.lnk' and core.is_live_launcher_name(path.name):

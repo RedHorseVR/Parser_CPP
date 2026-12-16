@@ -50,3 +50,34 @@ Z_2.20.21: core.ui_texts has new_project_review_one.
 - Z 2.20.25.7: core.add_install_section (README Install section for existing projects, run by update_core).
 - Z 2.20.25.8: core.ensure_readme, core.set_readme_declined (README by default, the person's no is kept).
 - Z 2.20.25.9: readme_install wording (setup folder, icons).
+- Z 2.20.25.10: core.git_branch, core.ensure_launcher_ignored, git_tools.branches/switch_branch.
+- Z 2.20.25.11: old_setup.py (the old setup folder mover).
+- Z 2.20.25.12: deploy.WINDOW_START (start_window.bat for programs with a window).
+- Z 2.20.25.13: core.header_title; core.ZIGNORE_NAME / is_zignored / set_zignore (package_files skips such folders).
+- Z 2.20.25.15: core.is_sign_in_title, carry_in_logins, share_login (replace), layout_picture library roots, readme_new_text order.
+- Z 2.20.25.16: no change.
+- Z 2.20.25.17: core.is_office_lock.
+- Z_2.20.25.18: ~$ Word lock files out of ZIPs and push check; refused login rename is a Log line
+- Z_2.20.25.19: guarded project opening; workbench folder and raised bar kept; focus steps timed
+- Z_2.20.25.20: startup guard name restored (19 broke the start); opening guard is guarded_step
+- Z_2.20.25.21: focus lag fix (bridge look on one thread, Push light reads once per pass)
+- Z_2.20.25.22: push bubble file names carry the parent folder and a hyphen
+- Z_2.20.25.23: core.hold_git_folder / held_git / restore_held_git / delete_held_git (dropped .git kept zipped in temp)
+- Z_2.20.25.24: core.root_folder_sizes / keep_out_folders (ticked big folders: whole in the project, .zignore, .gitignore)
+- Z_2.20.25.25: core.root_loose_files / folder_peek / in_use_words; INCOMING_SOURCE.zip in temp carried by package_files; ChatbotPanel.version_held
+- Z_2.20.25.26: core.incoming_carried / INCOMING_SENT_KEY; never_zipped exempts INCOMING_SOURCE.zip
+- Z_2.20.25.27: core.incoming_carried removed (temp never zipped); incoming_pending, mark_incoming_sent, unplaced_candidates, move_unplaced; version_prefix = first letter
+- Z_2.20.25.28: made_zip_path = VERSION; placeholder_entry_blocks_run_bat, clear_placeholder_entry; app_tree/user zignore at create
+- Z_2.20.25.29: mute.MuteHold/HOLD, core.waiting_git_zip, core.restore_git_zip
+- Z_2.20.25.30: no change
+- Z_2.20.25.31: allow-list keeps login_copy_failed*
+- Z_2.20.25.32: core.keep_pulled_zip, ZIP_KEEP 3
+- Z_2.20.25.33: no change
+- Z_2.20.25.34: no change
+- Z_2.20.25.35: core.version_lines, project_name_line, version_text, zygote_commands, commands_words; check_drop name line; renaming.rename_version two lines
+- Z_2.20.25.36: no change
+
+- Z_2.20.25.37: release_merge.bare cuts the name by shape
+- Z_2.20.25.38: core.kept_zip_name, kept_copy_noteZ_2.20.25.39: one page script (cards_script); handoff_script() removed; CardFinder.offered/unoffered; keep_pulled_zip returns 4 values.
+Z_2.20.25.40: View.start makes copies (terminal); run_in_console never asks; tell_copy; BusySplash uses the Cylon eye.
+Z_2.20.25.41: core.find_runner skips Store entries; entry_command_why; run_project logs the words.

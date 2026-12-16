@@ -137,6 +137,9 @@ def main(argv):
         return 1
     if os.name != 'nt':
         os.chmod(launcher, launcher.stat().st_mode | 0o111)
+    if WINDOWS:
+        subprocess.Popen([str(launcher), zygote, str(HOME)], creationflags=0x08000000)   # Z 2.20.25.10 (Luis): the ONE process of a launch, let go of: this console closes when Zygote opens (a .bat waits for a window program, so run() kept it open). 0x08000000 = CREATE_NO_WINDOW. No exit code is read: Zygote says why itself in its Log
+        return 0
     result = subprocess.run([str(launcher), zygote, str(HOME)])                 # the ONE process of a launch
     if result.returncode:
         say(f'The launcher stopped with an error (code {result.returncode}). The line above it says why.')

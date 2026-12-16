@@ -90,6 +90,16 @@ def new_branch(project, name):
     run(project, ['switch', '-c', check_branch_name(name)])
 
 
+def branches(project):
+    """Z 2.20.25.10: the local branch names (one git call)."""
+    return [one.strip() for one in run(project, ['branch', '--format=%(refname:short)']).splitlines() if one.strip()]
+
+
+def switch_branch(project, name):
+    """Z 2.20.25.10 (Luis): switch to an existing branch (one git call; git refuses in its own words when changes would be lost)."""
+    run(project, ['switch', check_branch_name(name)])
+
+
 def commit_all(project, message):
     """Command line commit of everything in the project folder (new files too). Two git calls: add, then commit."""
     message = (message or '').strip()

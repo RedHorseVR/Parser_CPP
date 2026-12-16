@@ -1714,7 +1714,7 @@ class JsonCommandEditor(QDialog):
         if file_name:
             body = (self.folder / file_name).read_text(encoding='utf-8')
         else:
-            body = json.dumps({'name': self.name_edit.text(), 'command': '', 'console': True, 'keep_open': True, 'input': 'none'}, indent=2)
+            body = json.dumps({'name': self.name_edit.text(), 'command': '', 'console': True, 'keep_open': False, 'input': 'none'}, indent=2)      # Z 2.20.25.40 (Luis): a new command runs in the console and does not keep it open
         self.text.setPlainText(body)
         self.baseline = self.text.toPlainText()                  # what the text was when opened or last saved: a different text is an unsaved change
         shown = ''
@@ -1792,7 +1792,7 @@ class JsonCommandEditor(QDialog):
         kind = str(data.get('input', 'none'))
         self.input_box.setCurrentIndex(max(0, self.input_box.findText(kind)))
         for key, box in self.flag_boxes.items():
-            box.setChecked(bool(data.get(key, key in ('console', 'keep_open'))))
+            box.setChecked(bool(data.get(key, key == 'console')))      # Z 2.20.25.40 (Luis): console on, keep open OFF by default
         flags = data.get('mcp_flags', [])
         self.flags_edit.setText(' '.join(str(one) for one in flags) if isinstance(flags, list) else '')
         self.syncing = False
@@ -1839,11 +1839,14 @@ class JsonCommandEditor(QDialog):
     def text_to_save(self):
         """The text as it will be written: with the tick, the command's "name" is the file's name."""
         text = self.text.toPlainText()
+        data = json.loads(text)
         if self.same_box.isChecked():
-            data = json.loads(text)
             data['name'] = self.name_edit.text().strip()
-            text = json.dumps(data, indent=2)
-        return text
+        clean = core.separate_tokens(data['command']) if isinstance(data.get('command'), str) else None      # Z 2.20.25.40 (Luis): no hand-placed space between two tokens; the editor puts it in at Save, the file is always clean
+        separated = clean is not None and clean != data['command']
+        if separated:
+            data['command'] = clean
+        return json.dumps(data, indent=2) if (self.same_box.isChecked() or separated) else text
 
     def check(self):
         """True when the file passes; else the words are shown and the line is marked red."""
@@ -2146,7 +2149,7 @@ class ToolsDialog(QDialog):
         """Every token the Insert token menu offers now: the standard ones, the declared ones and the person's own (as typed in the rows)."""
         words = [f'<{name}>' for name in self.stock_names]
         words += [f'<{name}>' for name in core.token_declared()]
-        words += [f'<{entry["name"].text().strip()}>' for entry in self.token_rows if entry['name'].text().strip()]
+        words += [f'<{core.bare_token_name(entry["name"].text())}>' for entry in self.token_rows if core.bare_token_name(entry['name'].text())]      # Z 2.20.25.40: with or without brackets it is the same token
         return list(dict.fromkeys(words))
 
     def fill_tokens(self):
@@ -3234,6 +3237,20 @@ class NewProjectDialog(QDialog):
         self.review_list = QListWidget()                              # Z 2.20.11 (Luis): what a legacy drop holds, scrollable, in place of the drop target
         self.review_list.setMinimumHeight(120)
         self.review_list.setVisible(False)
+        self.scan_row = QWidget()                                     # Z 2.20.25.25 (Luis): above the list, so the person can look at the dropped folder, rearrange it and scan again
+        scan_layout = QHBoxLayout(self.scan_row)
+        scan_layout.setContentsMargins(0, 0, 0, 0)
+        self.refresh_button = QPushButton('Refresh scan')
+        self.refresh_button.clicked.connect(self.refresh_scan)
+        self.open_root_button = QPushButton('Open root')
+        self.open_root_button.clicked.connect(self.open_root)
+        scan_layout.addWidget(self.refresh_button)
+        scan_layout.addWidget(self.open_root_button)
+        scan_layout.addStretch(1)
+        self.scan_row.setVisible(False)
+        layout.addWidget(self.scan_row)
+        self.review_list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.review_list.customContextMenuRequested.connect(self.list_menu)
         layout.addWidget(self.review_list)
         self.open_instead = None                                      # Z 2.20.12: a dropped Zygote project to open instead of making a new one
         self.stem = None                                              # the stem cell ZIP dropped (its prefix asks for the rest of the name), or None
@@ -3334,7 +3351,7 @@ class NewProjectDialog(QDialog):
         try:
             parent, name = core.dropped_project_place(folder)
         except core.ZygoteError as error:
-            self.error.setText(str(error))
+            self.refuse(str(error))                                   # Z 2.20.25.25 (Luis): a window says it; the panel stays open
             return False
         self.dropped = str(folder)
         self.folder.setText(str(parent))
@@ -3355,14 +3372,115 @@ class NewProjectDialog(QDialog):
         count, names = core.dropped_listing(paths)
         self.stem = None
         self.review_list.clear()
-        self.review_list.addItems(names)
-        if count > len(names):
-            self.review_list.addItem(f'\u2026 and {count - len(names):,} more')
+        if len(paths) == 1 and Path(paths[0]).is_dir():
+            self.add_root_folders(Path(paths[0]))                     # Z 2.20.25.24 (Luis): the folders at the top, biggest first, each with a tick to keep it out of the chat
+            self.add_root_files(Path(paths[0]))                       # Z 2.20.25.25 (Luis): then only the loose files at the top, each with a tick: nothing deeper is listed
+        else:
+            self.review_list.addItems(names)
+            if count > len(names):
+                self.review_list.addItem(f'\u2026 and {count - len(names):,} more')
         self.drop_box.setVisible(False)
+        self.scan_row.setVisible(isinstance(self.dropped, str))
         self.review_list.setVisible(True)
         self.title.setText(self.texts['new_project_review_one'] if count == 1 else self.texts['new_project_review_files'].format(count=f'{count:,} files'))      # Z 2.20.21 (Luis): a question, so the person can back out
         if any(Path(one).is_dir() and (Path(one) / '.git').exists() for one in paths):
             self.error.setText(self.texts['new_project_no_git'])      # Z 2.20.12 (Luis): a drop makes a copy with NO Git history: said before Create
+
+    def add_root_folders(self, folder):
+        """Z 2.20.25.24 (Luis): one row per folder at the top of the dropped folder, biggest first: "name  size", with a tick to keep it out of the chat's ZIP (the folder still comes into the project whole, labelled .zignore
+        and listed in .gitignore). Pre-ticked from 300 MB. A folder that cannot be measured is said in the panel."""
+        try:
+            rows = core.root_folder_sizes(folder)
+        except OSError as error:
+            self.error.setText(f'The folders of {folder} could not be measured: {error}')
+            return
+        for name, size in rows:
+            item = QListWidgetItem(f'{name}   {core.size_words(size)}')
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked if size >= core.BIG_FOLDER_BYTES else Qt.Unchecked)
+            item.setData(Qt.UserRole, name)
+            item.setToolTip(self.texts['new_project_keep_out_tip'])
+            self.review_list.addItem(item)
+
+    def add_root_files(self, folder):
+        """Z 2.20.25.25 (Luis): one row per loose file at the top of the dropped folder: "name  size", with a tick to keep it out of the chat's ZIP (unticked by default). It still comes into the project, as it is."""
+        try:
+            rows = core.root_loose_files(folder)
+        except OSError as error:
+            self.error.setText(f'The files of {folder} could not be listed: {error}')
+            return
+        for name, size in rows:
+            item = QListWidgetItem(f'{folder.name}/{name}   {core.size_words(size)}')      # Z 2.20.25.26 (Luis): parent folder and name, in green so a file stands apart from a folder
+            item.setForeground(QBrush(QColor('#3fae5a')))
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Unchecked)
+            item.setData(Qt.UserRole, name)
+            item.setToolTip(self.texts['new_project_keep_out_file_tip'])
+            self.review_list.addItem(item)
+
+    def refuse(self, text):
+        """Z 2.20.25.25 (Luis): a refusal (a target folder already in use) is said in a window; it only says it and closes, and the panel stays open to pick another name or clear the blocking folder. Tests replace this."""
+        self.error.setText('')
+        QMessageBox(QMessageBox.Warning, 'Zygote', text, QMessageBox.Ok, self).exec()
+
+    def refresh_scan(self):
+        """Z 2.20.25.25 (Luis): scan the dropped folder again (after the person rearranged it in the file window): the list and the sizes are rebuilt and the ticks start from their defaults."""
+        if not isinstance(self.dropped, str) or not Path(self.dropped).is_dir():
+            self.refuse(f'The dropped folder is not there to scan again: {self.dropped}')
+            return
+        self.error.setText('')
+        self.review_legacy([self.dropped])
+
+    def open_root(self):
+        """Z 2.20.25.25 (Luis): the dropped folder in the computer's file window."""
+        if isinstance(self.dropped, str):
+            core.open_folder(self.dropped)
+
+    def list_menu(self, position):
+        """Z 2.20.25.25 (Luis): right-click a row of the list: Look inside (one level, here) and Open in the file window."""
+        item = self.review_list.itemAt(position)
+        if item is None or not item.data(Qt.UserRole) or not isinstance(self.dropped, str):
+            return
+        path = Path(self.dropped) / item.data(Qt.UserRole)
+        menu = QMenu(self)
+        inside = menu.addAction('Look inside')
+        inside.setEnabled(path.is_dir())
+        inside.triggered.connect(functools.partial(self.look_inside, path))
+        menu.addAction('Open in the file window', functools.partial(self.open_in_file_window, path))
+        menu.exec(self.review_list.viewport().mapToGlobal(position))
+
+    def open_in_file_window(self, path):
+        core.open_folder(path if path.is_dir() else path.parent)
+
+    def look_inside(self, path):
+        """One level of a folder: names and sizes, in a window that is not modal (it only looks)."""
+        try:
+            rows = core.folder_peek(path)
+        except OSError as error:
+            self.error.setText(f'{path} could not be read: {error}')
+            return
+        box = QDialog(self)
+        box.setWindowTitle(f'Zygote \u2014 inside {path.name}')
+        box.setAttribute(Qt.WA_DeleteOnClose)
+        box.setMinimumSize(420, 320)
+        lay = QVBoxLayout(box)
+        shown = QListWidget()
+        shown.addItems([f'{name}{"/" if is_dir else ""}   {core.size_words(size)}' for name, size, is_dir in rows] or ['(empty)'])
+        lay.addWidget(shown)
+        close = QPushButton('Close')
+        close.clicked.connect(box.close)
+        lay.addWidget(close)
+        self.peek = box
+        box.open()
+
+    def keep_out(self):
+        """The root folders ticked to stay out of the chat's ZIP (names), biggest first as listed."""
+        found = []
+        for row in range(self.review_list.count()):
+            item = self.review_list.item(row)
+            if item.data(Qt.UserRole) and item.checkState() == Qt.Checked:
+                found.append(item.data(Qt.UserRole))
+        return found
 
     def review_stem(self, path):
         """Z 2.20.11 (Luis): a stem cell ZIP (a name ending in _STEM_CELL): no drop target, no list; the header names the ZIP and asks to review and press Create. The prefix before STEM_CELL starts the
@@ -3431,6 +3549,9 @@ class NewProjectDialog(QDialog):
     def accept(self):
         try:
             parent, name, record = self.values()
+            if name and (Path(parent) / name).exists():              # Z 2.20.25.25 (Luis): the target folder is in use: a window says it, the panel stays open
+                self.refuse(core.in_use_words(Path(parent) / name))
+                return
             core.check_new_project(parent, name)
             if record.get('source') and not Path(record['source']).is_file():
                 raise core.ZygoteError(f'The license file is not a file: {record["source"]}')
@@ -4155,3 +4276,41 @@ class ZipPreviewDialog(QDialog):
         opener.clicked.connect(self.accept)
         cancel.clicked.connect(self.reject)
         layout.addWidget(buttons)
+
+
+class AutoSendDialog(QDialog):
+    """Z 2.20.25.27 (Luis): the question after Always, ONE window with both ticks (Auto send and Auto install), both ticked and recommended, and OK. OK works once: it is disabled at the first press.
+    Results: .send, .install (True/False) after exec."""
+
+    def __init__(self, title, ask, send_label, install_label, footer, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setMinimumWidth(460)
+        layout = QVBoxLayout(self)
+        words = QLabel(ask)
+        words.setWordWrap(True)
+        layout.addWidget(words)
+        self.send_tick = QCheckBox(send_label)
+        self.send_tick.setChecked(True)
+        self.install_tick = QCheckBox(install_label)
+        self.install_tick.setChecked(True)
+        layout.addWidget(self.send_tick)
+        layout.addWidget(self.install_tick)
+        note = QLabel(footer)
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.ok = QPushButton('OK')
+        self.ok.setDefault(True)
+        self.ok.clicked.connect(self.pressed)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.ok)
+        layout.addLayout(row)
+        self.send = True
+        self.install = True
+
+    def pressed(self):
+        self.ok.setEnabled(False)
+        self.send = self.send_tick.isChecked()
+        self.install = self.install_tick.isChecked()
+        self.accept()

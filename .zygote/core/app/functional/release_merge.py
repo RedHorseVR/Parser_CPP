@@ -37,8 +37,9 @@ def helper_version(main_version, tag, branch_version):
 
 
 def bare(version):
-    """'Z_2.19.126.3' -> '2.19.126.3' (the way START_HERE and the commit text write it after "Z ")."""
-    return str(version).strip().removeprefix('Z_')
+    """'Z_2.19.126.3' -> '2.19.126.3' (the way START_HERE and the commit text write it after the project's letter). Z 2.20.25.37 (Luis, DOCTRINE): the name in front of the numbers is cut by its shape (whatever comes before the first number that has a dot after it), never by a name written in code."""
+    text = str(version).strip()
+    return re.sub(r'^.*?[\s_\-]*(?=\d+\.\d)', '', text, count=1)
 
 
 def put_in(data, before, lines):

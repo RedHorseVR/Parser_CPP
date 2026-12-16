@@ -15,11 +15,21 @@ class MessageStrip(QLabel):
         self.setFont(font)
         self.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.setTextInteractionFlags(Qt.NoTextInteraction)
+        self.rest = ''                                       # Z 2.20.25.10 (Luis): what the strip says when nothing is going on: the Git branch
+        self.showing = False                                 # a message (Running main.py) is on the strip now
 
     def show_message(self, text):
+        self.showing = True
         self.setText(text)
         self.setToolTip(text)
 
     def clear(self):
-        self.setText('')
-        self.setToolTip('')
+        self.showing = False
+        self.setText(self.rest)
+        self.setToolTip(self.rest)
+
+    def set_rest(self, text):
+        """The resting words (the branch name): shown at once unless a message is on the strip, and back after it is cleared."""
+        self.rest = text
+        if not self.showing:
+            self.clear()

@@ -103,7 +103,7 @@ def clone_project(project, name):
         core.save_state(target, state)
         core.give_new_look(target)
         version = f'{core.version_prefix(name)}_{core.STARTING_VERSION}'
-        (target / core.DOT / 'VERSION.txt').write_text(version + '\n', encoding='utf-8')
+        (target / core.DOT / 'VERSION.txt').write_text(core.version_text(version, name), encoding='utf-8')
     except Exception:
         shutil.rmtree(target, ignore_errors=True)
         raise
@@ -208,8 +208,8 @@ def apply_plan(project, plan):
 
 
 def rename_version(project, name):
-    """The project's VERSION.txt keeps its number and takes the new name's prefix (PARSER_CPP_0.0.5 -> PARSER_SCAD_0.0.5): the drop guard knows a project by it. Returns the new first line, or None
-    when the project has no version or it does not end in a number."""
+    """The project's VERSION.txt keeps its number and takes the new name's prefix (PARSER_CPP_0.0.5 -> P_0.0.5) on line one, and the FULL new name on line two (Z 2.20.25.35, Luis: the pull check reads both,
+    a rename must reach both). Returns the new first line, or None when the project has no version or it does not end in a number."""
     project = Path(project)
     place = next((project / rel for rel in core.VERSION_PLACES if (project / rel).is_file()), None)
     if place is None:
@@ -219,5 +219,5 @@ def rename_version(project, name):
     if found is None:
         return None
     lines[0] = f'{core.version_prefix(name)}_{found.group(1)}'
-    place.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    place.write_text(core.version_text(lines[0], name), encoding='utf-8')
     return lines[0]

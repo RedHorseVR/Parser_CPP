@@ -48,3 +48,34 @@ Z_2.20.21: LocationLine.head can be lifted into the header (lift_head/drop_head)
 - Z 2.20.25.5: MainWindow.restart/clear_cache_at_close, ChatbotPanel.zip_permitted (no question when signed out).
 - Z 2.20.25.6: LogPicker.box_edited (boxes never frozen).
 - Z 2.20.25.8: the new-project dialog ticks Create README by default.
+- Z 2.20.25.10: MessageStrip.set_rest (branch name); Git > Switch branch.
+- Z 2.20.25.11: File > Clean workbench files; the old setup question.
+- Z 2.20.25.13: HeaderPlace.DropOutline, place_caption, match_heights; head row under the toolbar; zignore_action in the folder menu.
+- Z 2.20.25.14: LazyModel.forget_icon; place_location room; MainWindow.change_zignore re-runs the push check.
+- Z 2.20.25.15: ChatbotPanel.bold_width; chat_buttons.page_read requests the login share on sign-in; Setup opens the folder.
+- Z 2.20.25.16: pull_menu serves the main chat (Cancel); menu_paths.
+- Z 2.20.25.17: chatbot_list entries (STAR_MARK, NEW_CHAT_ROLE); ChatbotSetup.choose_new.
+- Z_2.20.25.18: ~$ Word lock files out of ZIPs and push check; refused login rename is a Log line
+- Z_2.20.25.19: guarded project opening; workbench folder and raised bar kept; focus steps timed
+- Z_2.20.25.20: startup guard name restored (19 broke the start); opening guard is guarded_step
+- Z_2.20.25.21: focus lag fix (bridge look on one thread, Push light reads once per pass)
+- Z_2.20.25.22: push bubble file names carry the parent folder and a hyphen
+- Z_2.20.25.23: dialogs.show_login_not_copied; MainWindow Git offer after a pull; chat tells the pull received
+- Z_2.20.25.24: NewProjectDialog lists the dropped folder's root folders with sizes and ticks
+- Z_2.20.25.25: NewProjectDialog: Refresh scan, Open root, list right-click, refuse window, loose file ticks
+- Z_2.20.25.26: BusySplash (busy_create.py); GuideBubble watches the chain of parents; auto install tick in ask_auto_send; green loose file rows
+- Z_2.20.25.27: busy_create.run_busy/BusyWorker; AutoSendDialog (dialogs.py); chatbot_panel push_working guard, encoded(), send_incoming(); main_window offer_unplaced
+- Z_2.20.25.28: MainWindow.drag_in_progress, offer_clear_entry; finder script version pattern
+- Z_2.20.25.29: LitHint(blue), ChatbotPanel.focus_moved, close_send_splash, MainWindow.install_git_zip; login-copy window removed
+- Z_2.20.25.30: card finder lastMatch
+- Z_2.20.25.31: MainWindow.show_error limit
+- Z_2.20.25.32: main_window says the kept ZIP copy after a pull
+- Z_2.20.25.33: ChatbotPanel.finder_changed has no own gate (the version number alone decides Pull)
+- Z_2.20.25.34: finder_changed Log line names the stamp
+- Z_2.20.25.35: no UI change (the pull check refuses a ZIP of another project name)
+- Z_2.20.25.36: card script regex fix; command reader; CardFinder.commands; tell_commands Log lines
+
+- Z_2.20.25.37: ChatbotPanel.zip_name is an instance method (prefix from the project VERSION.txt)
+- Z_2.20.25.38: start Log line about a missing kept copyZ_2.20.25.39: one page script (cards_script); handoff_script() removed; CardFinder.offered/unoffered; keep_pulled_zip returns 4 values.
+Z_2.20.25.40: View.start makes copies (terminal); run_in_console never asks; tell_copy; BusySplash uses the Cylon eye.
+Z_2.20.25.41: core.find_runner skips Store entries; entry_command_why; run_project logs the words.

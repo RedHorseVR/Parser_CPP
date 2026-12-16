@@ -114,6 +114,7 @@ QWidget#logbar {{ background: {core.log_bar_fill()}; }}
 QWidget#chatbar QPushButton, QWidget#logbar QPushButton {{ padding: 5px {core.BAR_BUTTON_MARGIN}px; }}
 QWidget#chatbar QPushButton#toolbutton, QWidget#chatbar QPushButton#toolbutton:pressed, QWidget#logbar QPushButton#toolbutton, QWidget#logbar QPushButton#toolbutton:pressed {{ padding: 0 12px; min-height: 0; }}
 QPushButton[behind="true"], QPushButton[ready="true"] {{ background: #f2d000; color: #000000; font-weight: bold; }}
+QPushButton[behind="true"]:disabled, QPushButton[ready="true"]:disabled {{ background: #7d7d7d; color: #3a3a3a; font-weight: normal; }}      /* Z 2.20.25.16 (Luis): a button that is switched off LOOKS switched off, a lit (yellow) one too */
 QPushButton[stage="red"] {{ background: #d62828; color: #ffffff; font-weight: bold; }}
 QPushButton[stage="green"] {{ background: #1f8f3a; color: #ffffff; font-weight: bold; }}
 QPushButton[stage="core"] {{ background: {core.CORE_BLUE}; color: #ffffff; font-weight: bold; }}

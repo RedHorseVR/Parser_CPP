@@ -375,7 +375,8 @@ class BridgeTools:
         started = self.window.run_command_tool(tool, file)
         if not started:
             raise McpToolError(f'The command "{tool["name"]}" did not start (see the Zygote log).')
-        return f'Executing {tool["name"]}{" on " + self.relative(Path(file)) if file else " (no file)"}: it runs in the Console tab.'
+        copy = getattr(self.window, 'last_copy_sentence', '')               # Z 2.20.25.40 (Luis): the bridge says which copy it started, and its version
+        return f'Executing {tool["name"]}{" on " + self.relative(Path(file)) if file else " (no file)"}: it runs in the Console tab.' + (f' {copy}' if copy else '')
 
 
 TOKEN_WORDS = 'The token Zygote typed into the chat for this project, exactly as sent. It stays the same for the whole session (pressing the MCP button again gives the same one) and is used together with the project name.'

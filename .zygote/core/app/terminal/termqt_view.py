@@ -207,6 +207,7 @@ class View(TerminalView):
         layout.addWidget(self.screen, 1)
         layout.addWidget(self.scroll_bar)
         self.io = None
+        self.copies = []                                              # Z 2.20.25.40: the programs started while another one ran
         self._ended.connect(self.program_ended)
 
     def text_size(self):
@@ -225,12 +226,20 @@ class View(TerminalView):
         return max(self.screen.col_len, 1), max(self.screen.row_len, 1)
 
     def start(self, command, cwd):
-        if self.is_running():
-            raise ZygoteError('A program is already running in the console. Stop it first.')
+        """Z 2.20.25.40 (Luis, the biggest blocker, authority for the processes granted): a program started while another runs is a COPY: it never asks and never stops the other.
+        Every copy is its own pty (one reader thread each, ended with its program; the pty helper of Windows is the one already authorized per program) and prints to
+        this one screen. The first program holds `io`; later ones live in `copies`. A copy ends by its own end, by Stop (ends every copy) or by closing Zygote."""
+        self.copies = [one for one in self.copies if one.is_alive()]           # an ended copy is forgotten here, nowhere else (no cache, no later fix-up)
         rows, cols = self.size()
         io = make_pty(command, cwd, rows, cols)
         io.stdout_callback = self.got_output
         io.terminated_callback = self._ended.emit
+        if self.io is not None and self.io.is_alive():
+            self.screen.reports_left += 2                                    # a copy's console host asks where the cursor is, like the first one did
+            io.spawn()                                                       # raises, loudly, when the program cannot start
+            self.copies.append(io)
+            self.started.emit()
+            return
         self.screen.reports_left = 2
         self.screen.begin_below_text()                               # what the earlier runs printed stays (scroll back, or press Clear); a blank line sets this run apart
         io.spawn()                                                   # raises, loudly, when the program cannot start
@@ -244,7 +253,7 @@ class View(TerminalView):
         self.output.emit(data.decode('utf-8', 'replace') if isinstance(data, bytes) else data)
 
     def to_program(self, data):
-        """Typed keys go to the program. A key pressed after the program ended (or in the moment it ends) has nowhere to go: it is dropped. The end itself is already said
+        """Typed keys go to the first program (the copies print here; they take no typing). A key pressed after the program ended (or in the moment it ends) has nowhere to go: it is dropped. The end itself is already said
         (a line in the Console and one in the Log); a key must never raise an error window (Ctrl+C pressed fast, Z 2.19.49 test)."""
         if self.io is None or not self.io.is_alive():
             return
@@ -260,9 +269,16 @@ class View(TerminalView):
     def send_text(self, text):
         self.to_program(text.encode('utf-8'))
 
+    def programs(self):
+        """Every program of this console that lives: the first one and its copies."""
+        return [one for one in [self.io] + self.copies if one is not None and one.is_alive()]
+
+    def running_count(self):
+        return len(self.programs())
+
     def stop(self, force=False):
-        if self.io is not None and self.io.is_alive():
-            self.io.terminate(force)
+        for one in self.programs():
+            one.terminate(force)
 
     ENDED_LINE = '\r\n[The program ended (exit code {code}).]\r\n'
 
@@ -271,7 +287,7 @@ class View(TerminalView):
         self.finished.emit(code)
 
     def is_running(self):
-        return self.io is not None and self.io.is_alive()
+        return bool(self.programs())
 
     def is_busy(self):
         """A program of its own runs in the shell (it is asked about before the tab closes). When that cannot be told, it counts as busy."""

@@ -13,13 +13,17 @@ class CardFinder(QObject):
         self.newest = None                                      # the version of the newest card, None when there is none
         self.coded = False                                      # a card carries the code Zygote sent
         self.reply = None                                       # the chat's answer to the Pull question: 'none', 'pull' or None
+        self.own = False                                        # Z 2.20.25.29: the newest card carries the code of the ZIP Zygote sent
+        self.commands = []                                      # Z 2.20.25.36: the command words the page shows, each with the file card of the same message: [{'words', 'kind' (zip or handoff), 'card', 'coded', 'names'}]
+        self.offered = []                                       # Z 2.20.25.39 (Luis): the ZIP cards whose message carries the command that brings a ZIP (PULL REQUEST): only these can light Pull
+        self.unoffered = []                                     # the ZIP cards whose message carries no such command: told in the Log, never taken
         self.rows = None                                        # {first, last, total, drawn} of the messages the page draws, None when the page does not number its messages
         self.at = None                                          # where the newest card sits (numbers only)
         self.told = 0                                           # how many times the page told (every scan that changed the list)
 
     def snapshot(self):
         rows = tuple(sorted(self.rows.items())) if self.rows else None
-        return (tuple(self.versions), self.newest, self.coded, self.reply, rows)
+        return (tuple(self.versions), self.newest, self.coded, self.own, self.reply, rows, tuple(tuple(sorted(one.items())) for one in self.commands), tuple(self.offered), tuple(self.unoffered))
 
     def update(self, state):
         """The page told what it sees now. The list is replaced; ONE signal goes out when anything in it differs from before. Returns True when it did."""
@@ -28,7 +32,11 @@ class CardFinder(QObject):
         self.versions = [str(one) for one in (state.get('versions') or [])]
         self.newest = state.get('version')
         self.coded = bool(state.get('coded'))
+        self.own = bool(state.get('own'))                       # Z 2.20.25.29: the newest card is the ZIP Zygote sent
         self.reply = state.get('reply')
+        self.commands = [dict(one) for one in (state.get('commands') or []) if isinstance(one, dict)]
+        self.offered = [str(one) for one in (state.get('offered') or [])]
+        self.unoffered = [str(one) for one in (state.get('unoffered') or [])]
         self.rows = dict(state['rows']) if isinstance(state.get('rows'), dict) else None
         self.at = state.get('at')
         self.told += 1

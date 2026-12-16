@@ -17,15 +17,32 @@ class GuideBubble(QObject):
         self.window = window
         self.bubble = CalloutBubble(window)
         self.target = None
+        self.chain = []
         self.words = ''
         window.installEventFilter(self)
 
+    @staticmethod
+    def watched_chain(target):
+        """The target and its parents up to (not including) the window: each one's Move or Resize can carry the target somewhere else."""
+        found, one = [], target
+        while one is not None and not one.isWindow():
+            found.append(one)
+            one = one.parentWidget()
+        return found
+
+    def stop_watching(self):
+        for one in self.chain:
+            if isValid(one):
+                one.removeEventFilter(self)
+        self.chain = []
+
     def show_over(self, target, words):
         if target is not self.target:
-            if self.target is not None and isValid(self.target):
-                self.target.removeEventFilter(self)
+            self.stop_watching()
             self.target = target
-            target.installEventFilter(self)
+            self.chain = self.watched_chain(target)               # Z 2.20.25.26 (Luis): the target AND every widget above it (a splitter bar moves a parent, not the target itself: the bubble stayed behind)
+            for one in self.chain:
+                one.installEventFilter(self)
         self.words = words
         self.place()
 
@@ -51,7 +68,7 @@ class GuideBubble(QObject):
         bubble.raise_()
 
     def eventFilter(self, watched, event):
-        if event.type() in (QEvent.Resize, QEvent.Move, QEvent.Show, QEvent.Hide) and self.words and (watched is self.target or watched is self.window):
+        if event.type() in (QEvent.Resize, QEvent.Move, QEvent.Show, QEvent.Hide) and self.words and (watched is self.window or watched in self.chain):
             self.place()
         return False
 

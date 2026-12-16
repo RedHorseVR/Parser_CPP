@@ -50,6 +50,9 @@ class ChatButtons:
         if signed_out and not panel.page_signed_out:
             panel.page.runJavaScript(self.words.sign_in_script())
         state = summary.get('state')
+        if panel.page_signed_out and not signed_out and panel.url and summary.get('readable') and core.ZYGOTE_ROOT != core.clean_path(panel.project):
+            core.request_share(panel.project, panel.url)             # Z 2.20.25.15 (Luis): the person just SIGNED IN (the page went from signed out to signed in): this login is stored in Zygote at the project's next open (newest sign-in wins); no copy happens now
+            panel.say(f'{core.chatbot_name(panel.url)}: signed in. Its login will be stored in Zygote the next time this project opens; other projects then open it signed in.')
         if signed_out != panel.page_signed_out or state != panel.page_state:
             panel.page_signed_out = signed_out
             panel.page_state = state
@@ -178,6 +181,8 @@ class ChatButtons:
     def behind(self):
         """How far behind the chat is, for the push button. The send record decides first. With NO record, this project's own ZIP cards on the page (found by name and dotted version) say the chat has had a ZIP:
         it is then not cold, and the newest card's version against the project's decides grey or yellow. No record and no card: cold. The event log speaks only when the page shows no card."""
+        if self.pass_found is not None:
+            return self.pass_found                                    # Z 2.20.25.20: inside ONE show_push the answer is read from the disk once (it was read about eight times: 1.2 s on a big project)
         panel = self.panel
         found = core.chat_behind(panel.project, panel.helper, panel.page_address())
         if found['cold'] and (panel.page_cards or panel.journal_versions):
@@ -248,7 +253,19 @@ class ChatButtons:
         texts = core.chatbot_texts()
         return [texts['rebase_word_' + one] for one in rebase.STAGES]
 
+    pass_found = None                                          # Z 2.20.25.20: the answer of behind() for the show_push that is running (None outside one: nothing is ever kept between two passes)
+
     def show_push(self):
+        """The ONE reading of how far behind the chat is is made for the whole pass and dropped when it ends (never kept: the next pass reads the disk again)."""
+        if self.pass_found is not None:
+            return self.push_shown()
+        self.pass_found = self.behind()
+        try:
+            return self.push_shown()
+        finally:
+            self.pass_found = None
+
+    def push_shown(self):
         """Push is lit (yellow) while the chat is behind: nothing was ever sent, the core is newer than the chat's, or files changed since the last send. The hover says why, and a toast says it when the reason is new."""
         panel = self.panel
         if panel.shut or self.locked:

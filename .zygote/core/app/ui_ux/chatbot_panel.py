@@ -20,11 +20,13 @@ from pathlib import Path
 import shiboken6
 import bootstrap
 from PySide6.QtCore import QSize, QEvent, QObject, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QImage, QKeyEvent
+from PySide6.QtGui import QAction, QColor, QIcon, QImage, QFontMetrics, QKeyEvent
 from PySide6.QtWidgets import QComboBox, QMenu, QWidgetAction, QStackedLayout, QApplication, QCheckBox, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
+from ui_ux import busy_create
+from ui_ux.dialogs import AutoSendDialog
 from functional import core
 from ui_ux.chatbot_setup import ChatbotSetup
 from ui_ux.callout import LitHint
@@ -40,7 +42,7 @@ from ui_ux.merge_view import MergeView
 from ui_ux.card_overlay import CardOverlay
 from ui_ux.loading_eye import LoadingEye
 from ui_ux.project_watcher import ProjectWatcher
-from functional.mute import make_muter
+from functional.mute import HOLD, make_muter
 from ui_ux.shell_tabs import TabColored
 from ui_ux.tool_row import PausePicture, ToolRow
 
@@ -52,6 +54,8 @@ UPDATE_CORE_LABEL = 'Update core'
 UPDATE_CORE_TIP = ('This project\'s Zygote core is behind the installed Zygote. You do not have to update it now, but do it soon, to have the latest Zygote. The same as Project > Update project\'s core. Nothing is sent to your chatbot.')
 CHATBOT_LIST_TIP = 'The chatbots of this project. Pick one to switch to it: the chat address the project saved for it opens. Add or select a chatbot… opens the picker.'
 ADD_CHATBOT = 'Add or select a chatbot…'
+STAR_MARK = '\u2605 '                                       # Z 2.20.25.17: the star of a chatbot the project already has (the picker's)
+NEW_CHAT_ROLE = Qt.UserRole + 1                          # Z 2.20.25.17: set on a drop-list line that is a plain new chat of a chatbot (not one the project has)
 GO_TO_PRIMARY = 'Go to primary chatbot'
 SEND_LOG_NAMES = ('zygote.log.txt', 'project.log.txt')       # the two temporary files Send log makes (Z 2.19.90)
 HANDOFF_LABEL = 'Transmit HANDOFF'
@@ -77,7 +81,7 @@ NO_HELPER_HANDOFF = 'No handoff waiting in this chat'
 PAUSE_LABEL = 'Pause'
 PLAY_LABEL = 'Play'
 PAUSE_WORD = 'pause'                                             # what Pause types into the page's box (the chat's voice conversation stops on it)
-PAUSE_TIP = 'Pause: types "pause" into the chat and presses Enter, so the voice conversation stops talking.'
+PAUSE_TIP = 'Pause: types "pause" into the chat and presses Enter, so the voice conversation stops talking. It also ATTEMPTS to mute the PC microphone and the PC sound, so other audio may go quiet too; Play brings them back, and you may have to unmute by hand.'      # Z 2.20.25.29 (Luis)
 PLAY_TIP = 'Play: types the greeting into the chat and presses Enter, so the conversation starts again.'
 DOCK_TIP = 'Dock window'
 MIC_MUTER = make_muter(device='microphone')                    # Z 2.19.101: Pause also mutes the microphone (the same Windows library, the other device; nothing elsewhere)
@@ -103,9 +107,10 @@ MAIN_NAME = 'Main'                                  # Z 2.19.114: what the main 
 SEND_ZIP_LABEL = 'Push ZIP'
 PUSH_REQUEST_LABEL = 'Push request'                 # Z 2.19.114: a helper's Push ZIP reads this while the branch is behind Main
 BUILD_MODE_LABEL = 'Build ZIP'
+BUILD_BUBBLE = 'Build ZIP tells the chat to begin or continue building. It closes any open voice chat. If it appears stuck, you may press it again.'      # Z 2.20.25.29 (Luis)
 GET_ZIP_TIP = "When your chatbot has made a new ZIP: install it into this project. Project > Revert project undoes it."
 # Z 2.19.84: the bubbles of the yellow buttons (hover only); the Send ZIP bubble is built by core.send_callout (Z 2.19.85)
-GET_CALLOUT = GET_LEAD + '\n' + 'This downloads the newest ZIP from your chatbot, {version}, and installs it into your project, with the changes you asked the chatbot to make.'      # Z 2.19.90: names the ZIP
+GET_CALLOUT = 'CHATBOT HAS {version} UPDATE READY' + '\n' + 'This downloads the newest ZIP from your chatbot, {version}, and installs it into your project, with the changes you asked the chatbot to make.'      # Z 2.19.90: names the ZIP
 UPDATE_CALLOUT = "This updates Zygote's core in your project from {old} to {new}. Nothing is sent to the chatbot."
 SEND_ZIP_TIP = ("Give your chatbot your latest changes, so it works from what you have now. A fresh ZIP is made first when the project changed since the last one. "
                 "This button turns yellow when your project and your chatbot are out of sync.")      # Z 2.19.95: says what the light means
@@ -114,7 +119,7 @@ AUTO_INSTALL_TIP = 'On: a new Zygote ZIP from your chatbot is installed as soon 
 GET_NO_CARD = 'No ZIP found on this page. Are you signed in? You only get a ZIP back after you send one.'
 NO_BOX_HINT = ''                                             # (Z 2.19.97: the cause is said by itself, see typing_failed)
 BUILD_MODE_TEXT = 'build zip in text mode'                       # what the button types into the page's box
-BUILD_MODE_TIP = f'When you want your chatbot to start building: stops the voice conversation (when the page has a stop control), types "{BUILD_MODE_TEXT}" into the page\'s box and presses Enter.'
+BUILD_MODE_TIP = f'Your chatbot may be waiting for this before it builds anything. Press it when you want your chatbot to start building: it stops the voice conversation (when the page has a stop control), types "{BUILD_MODE_TEXT}" into the page\'s box and presses Enter. To stay in voice mode instead, just say "build zip" aloud.'
 BUILD_MODE_STOP_NOT_FOUND = 'Could not find stop button'
 # The page scripts. FINDER is one function that finds a control of the chat page by the clues of data\chat_clues.json (the same code for the download button, the stop
 # control and the message box). It answers a dict: {found, label, score, sure, ambiguous, pressed}. The clues and the numbers are data, never in this code.
@@ -220,277 +225,10 @@ FINDER = r'''function (cfg) {
   return {found: true, label: pick.label, score: Math.round(pick.score * 100) / 100, sure: sure, ambiguous: ambiguous, pressed: pressed, count: scored.length, shown: shown, marked: marked.length, hidden: hiddenCount};
 }'''
 
-# The ZIP cards of the chat (no timer: the page's own change events). A card is the box that shows a file name and "ZIP". The page only READS: the box is known by the project's own
-# name and a version number together (the name is the letters before the numbers of the project's own version, space, underscore, dash or line break between: never a fixed list),
-# so a "Download app" control never matches. Every card gets a plain outline. The newest card (the highest version) is told to Zygote (ZYGOTE_ZIP:{"version": digits or null}); ZYGOTE decides
-# whether it is newer than the project (ONE compare, in Python: core.version_key) and says (want) how it is outlined: 'yellow' = newer, waiting; 'green' = being taken; 'none' = plain.
-# The download button inside the card may be drawn only while the mouse is over it: "go" asks the page to show it (the same mouse-over) and presses it the moment it exists.
-CARDS_SCRIPT = r'''(function () {
-  if (window.__zygoteCards) { return; }
-  var find = ''' + FINDER + r''', download = __DOWNLOAD__;                                   // the finder that always found the download button (the clues are data), with the card's own words as the guard
-  var told = '?', mode = 'none', waiting = null, name = __NAME__, colors = __COLORS__, tags = __TAGS__, speech = __SPEECH__, boxes = (__BOXES__[location.hostname] || []).join(', '), lastRects = '', rowsSpec = __ROWS__[location.hostname] || null;
-  var join = '[\\s_\\-\\u00a0]*';                                                 // a space, an underscore, a dash or a line break between the name and the numbers
-  var soft = Array.from(name.replace(/[^\p{L}\p{N}]/gu, '')).join('[\\s_\\-.\\u00a0]*');       // Z 2.19.117: the name as letters and digits in order, any separators between them (a page turns Z_TEST into Z TEST)
-  var pattern = new RegExp((soft ? soft + join : '') + '(\\d+(?:\\.\\d+)+)', 'iu');
-  var gap = '[\\s_\\-.\\u00a0]*';                                              // Z 2.19.126.28: between the parts of a version ANY of a space, a dot, a dash or an underscore (a page turns Z_2.19.126.27_Dude.1 into Z 2.19.126.27 Dude 1)
-  var tail = tags.length ? new RegExp('^' + gap + '(' + tags.join('|') + ')' + gap + '(\\d+)', 'i') : null;     // the helper's own name (the data says which) and the one more number after it (tags are letters and digits only: core.helper_tags)
-  function coded(card) {                                                        // Z 2.19.117: the card carries the code Zygote put in the ZIP's name (a whole word, letters only)
-    var code = String(window.__zygoteCode || '');
-    return !!code && new RegExp('(^|[^A-Za-z])' + code + '([^A-Za-z]|$)', 'i').test(card.full);
-  }
-  function coreCoded() {                                                        // Z 2.19.126.42: the CORE ZIP of Push CORE ("CORE_<code>.zip": no project name, no version) is no card the finder lists, but the page shows its name: with this send's code it was SENT
-    var code = String(window.__zygoteCode || '');
-    if (!code) { return false; }
-    var want = new RegExp('(^|[^A-Za-z])CORE[\\s_\\-.\\u00a0]*' + code + '([^A-Za-z]|$)', 'i'), walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), node;
-    while ((node = walker.nextNode())) {
-      if (node.parentElement && node.parentElement.closest('form, [contenteditable], textarea, [data-testid="chat-input"]')) { continue; }          // a file still sitting in the message box was only pasted
-      if (want.test(node.nodeValue || '')) { return true; }
-    }
-    return false;
-  }
-  function sure(text) { return /^zip$/i.test(text) || /\.zip$/i.test(text); }
-  function textOf(el) {                                                         // the words of a box: its text pieces with ONE space between (a card's name, version and ZIP are separate pieces), the invisible marks the page puts around the file name gone, once
-    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), pieces = [], node;
-    while ((node = walker.nextNode())) { pieces.push(node.nodeValue || ''); }
-    return pieces.join(' ').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad\ue000-\uf8ff]/g, '').replace(/\s+/g, ' ').trim();
-  }
-  function rootOf(node) {                                                       // the whole card: from the words up while the parent holds nothing more than the same words (the download button is only a picture)
-    var top = node.parentElement;
-    while (top && top.parentElement && !pattern.test(textOf(top))) { top = top.parentElement; if (textOf(top).length > 120) { return null; } }
-    if (!top) { return null; }
-    var base = textOf(top).length;
-    for (var up = 0; top.parentElement && up < 6; up++) {
-      var next = top.parentElement;
-      if (next === document.body || textOf(next).length > base + 2) { break; }
-      top = next;
-    }
-    return top;
-  }
-  function regionOf(el) {                                                       // the scrolling box the element lives in (the message list, or a side panel); the page itself when none scrolls
-    for (var box = el; box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
-      var flow = getComputedStyle(box).overflowY;
-      if ((flow === 'auto' || flow === 'scroll') && box.scrollHeight > box.clientHeight + 1) { return box; }
-    }
-    return document.body;
-  }
-  function cards() {
-    var found = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), node;
-    // Z 2.19.126.9: one card is ONE entry (its name and its 'ZIP' label are two words of the same box; the old test compared the box with entries, never equal, so a card was counted twice)
-    while ((node = walker.nextNode())) {
-      if (!sure((node.nodeValue || '').trim())) { continue; }
-      if (node.parentElement && node.parentElement.closest('form, [contenteditable], textarea, [data-testid="chat-input"]')) { continue; }          // Z 2.19.125.1: a file sitting in the message box (pasted, not sent yet) is never a card
-      var box = boxes && node.parentElement ? node.parentElement.closest(boxes) : null;                                                     // Z 2.19.126.1: on a page whose card boxes are known (data/chat_clues.json 'card_boxes'), only text INSIDE such a box is a card: an inline mention of a ZIP name in an answer never is
-      if (boxes && !box) { continue; }
-      var root = box || rootOf(node), words = root ? textOf(root) : '', version = pattern.exec(words);
-      if (root && version && !found.some(function (one) { return one.root === root; })) {
-        var extra = tail ? tail.exec(words.slice(version.index + version[0].length)) : null;                       // Z 2.19.126.28: the key = the numbers, then (when the helper's name and one more number follow) that number: Z 2.19.126.27 Dude 1 -> 2.19.126.27.1
-        found.push({root: root, node: node, version: version[1], key: version[1] + (extra ? '.' + extra[2] : ''), words: words.trim().slice(0, 80), full: words});
-      }
-    }
-    var size = found.map(function (one) { return textOf(regionOf(one.root)).length; }), most = Math.max.apply(null, size.concat([0]));
-    return found.filter(function (one, i) { return size[i] >= most * 0.5; });          // the chat is the region with the words of the whole conversation: a file shown again in a side panel (its region holds almost no text) is not a card
-  }
-  function later(a, b) {                                                        // true when version a is newer than version b (numbers, part by part): used to PICK the newest card on the page only
-    var x = a.split('.'), y = b.split('.');
-    for (var i = 0; i < Math.max(x.length, y.length); i++) {
-      var p = parseInt(x[i] || '0', 10), q = parseInt(y[i] || '0', 10);
-      if (p !== q) { return p > q; }
-    }
-    return false;
-  }
-  function newest() {                                                           // Z 2.19.123.3: the card with the highest version ALWAYS wins; the same version: the one with the sent code, then the lowest one on the page
-    var all = cards(), best = null;
-    for (var i = 0; i < all.length; i++) {
-      if (!best || later(all[i].key, best.key)) { best = all[i]; continue; }
-      if (later(best.key, all[i].key)) { continue; }
-      var mine = coded(all[i]), held = coded(best);
-      if (mine !== held) { if (mine) { best = all[i]; } continue; }
-      if (all[i].root.getBoundingClientRect().top >= best.root.getBoundingClientRect().top) { best = all[i]; }
-    }
-    return best;
-  }
-  var shown = null;                                                             // the version whose card was scrolled into view for the light
-  var styled = [];                                                              // the boxes Zygote outlined before: one that is no longer a card (the page drew the card inside another box) loses its outline
-  function outline(chosen) {                                                    // Z 2.19.126.28: GREEN around every ZIP card that is used up; YELLOW only around the card that makes Pull light (Zygote says so with want('yellow')). Two yellows, or a yellow card with a grey Pull, means the key is wrong. Colors are data (chat_clues.json 'outline')
-    var all = cards(), roots = [], i;
-    for (i = 0; i < all.length; i++) { roots.push(all[i].root); }
-    for (i = 0; i < styled.length; i++) { if (roots.indexOf(styled[i]) < 0) { styled[i].style.outline = ''; styled[i].style.outlineOffset = ''; } }
-    for (i = 0; i < all.length; i++) {
-      var style = all[i].root.style, waiting_card = !!chosen && mode === 'yellow' && all[i].root === chosen.root;          // Z 2.19.126.28: YELLOW only on the card that makes Pull light; every other card (older, or already pulled) is GREEN = used up
-      style.outline = '4px solid ' + (waiting_card ? colors.back : colors.sent); style.outlineOffset = '3px';
-    }
-    styled = roots;
-  }
-  function lost() {                                                             // Z 2.19.125.1: a box Zygote outlined that the page has since restyled (its outline is gone)
-    for (var i = 0; i < styled.length; i++) { if (!styled[i].style.outline) { return true; } }
-    return false;
-  }
-  function redraw(why) {                                                        // Z 2.19.125.1: the outlines are drawn again on every event that can have cleared them (never in a loop: only when one is missing)
-    var gone = lost(), count = cards().length;
-    if (gone || count !== styled.length) {
-      if (gone) { console.log('ZYGOTE_OUTLINE:' + JSON.stringify({trigger: typeof why === 'string' ? why : (why && why.type) || 'event', lost: styled.filter(function (one) { return !one.style.outline; }).length, cards: count})); }          // Z 2.19.126.1: WHICH event found an outline gone (names and numbers only)
-      outline(newest());
-    }
-    rects(typeof why === 'string' ? why : (why && why.type) || 'event');
-  }
-  function rects(why) {                                                         // Z 2.19.126.1: every card's rectangle on the page (numbers only): Zygote draws its own outline over them and logs them; a repeat of the same numbers is not told again
-    var out = cards().map(function (one) {
-      var box = one.root.getBoundingClientRect();
-      return {x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height), v: one.key, coded: coded(one) ? 1 : 0};
-    });
-    var key = JSON.stringify(out) + '|' + window.innerWidth + 'x' + window.innerHeight;
-    if (key === lastRects) { return; }
-    lastRects = key;
-    console.log('ZYGOTE_RECTS:' + JSON.stringify({why: why, w: window.innerWidth, h: window.innerHeight, rects: out}));
-  }
-  function position(card) {                                                     // where the card sits in the chat: the scroll offset and total height of its scrolling box, and its turn (the number of the box's child that holds it). No text.
-    if (!card) { return null; }
-    var box = regionOf(card.root), child = card.root, turn = 0;
-    while (child.parentElement && child.parentElement !== box) { child = child.parentElement; }
-    if (child.parentElement === box) { turn = Array.prototype.indexOf.call(box.children, child); }
-    var scrolling = box === document.body || box === document.documentElement;
-    return {offset: Math.round(scrolling ? window.scrollY : box.scrollTop), height: Math.round(scrolling ? document.body.scrollHeight : box.scrollHeight), turn: turn};
-  }
-  function reply() {                                                            // Z 2.19.124.4: the chat's answer to Zygote's question, looked for by the agreed words only: the page after the question's last words is searched, the words found are told, and none of the text is kept or told
-    var full = textOf(document.body).toLowerCase(), at = full.lastIndexOf(speech.marker.toLowerCase());
-    if (at < 0) { return null; }
-    var after = full.slice(at + speech.marker.length);
-    return after.indexOf(speech.none.toLowerCase()) >= 0 ? 'none' : (after.indexOf(speech.pull.toLowerCase()) >= 0 ? 'pull' : null);
-  }
-  function rows() {                                                             // Z 2.19.126.9: which messages the page has DRAWN. A long chat draws only its newest turns (the older ones are empty placeholders): a card in a turn that is not drawn cannot be seen, and the count says so (numbers only)
-    if (!rowsSpec) { return null; }
-    var pattern = new RegExp(rowsSpec.label), first = null, last = null, total = null, drawn = 0;
-    Array.prototype.forEach.call(document.querySelectorAll(rowsSpec.selector), function (el) {
-      var found = pattern.exec(el.getAttribute('aria-label') || '');
-      if (!found) { return; }
-      var number = parseInt(found[1], 10);
-      total = parseInt(found[2], 10); drawn++;
-      first = first === null ? number : Math.min(first, number); last = last === null ? number : Math.max(last, number);
-    });
-    return total === null ? null : {first: first, last: last, total: total, drawn: drawn};
-  }
-  function scan(why) {                                                          // Z 2.19.126.9: the finder: it READS, MARKS and TELLS. Every page event runs it (a change of content, a scroll, a resize, a click, the load); it keeps no list of its own and has no timer
-    var card = newest(), now = card ? card.key : null, all = cards(), versions = all.map(function (one) { return one.key; }), hasCode = all.some(coded) || coreCoded(), answer = reply(), seen = rows();
-    outline(card);
-    rects(typeof why === 'string' ? why : (why && why.type) || 'scan');
-    var key = now + '|' + versions.join(',') + '|' + hasCode + '|' + answer + '|' + JSON.stringify(seen);   // also what the chat answered (none, pull or nothing yet) and which messages the page draws
-    if (key !== told) { told = key; console.log('ZYGOTE_ZIP:' + JSON.stringify({version: now, versions: versions, coded: hasCode, reply: answer, at: position(card), rows: seen, why: typeof why === 'string' ? why : (why && why.type) || 'scan'})); }
-  }
-  function guard(version) {                                                     // the card's own words: its name (the project's), the separators and its version
-    var safe = function (text) { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
-    return {source: (soft ? soft + join : '') + safe(version), version: version};
-  }
-  function pressIt(card, act) {                                                 // the old finder, asked only about controls that sit with THIS card's words (a card of another version never)
-    return find({kind: 'download', act: act, spec: download.spec, press_at: download.press_at, guard_word: download.guard_word, guard: guard(card.version)});
-  }
-  function listing(card) {                                                      // what the card holds, for the Zygote log when no download is pressed: every element in it
-    var list = [];
-    Array.prototype.forEach.call(card.root.querySelectorAll('*'), function (el) {
-      if (list.length < 40) {
-        list.push(el.tagName.toLowerCase() + ' | role=' + (el.getAttribute('role') || '') + ' | label=' + (el.getAttribute('aria-label') || '') + ' | title=' + (el.getAttribute('title') || '') + ' | testid=' + (el.getAttribute('data-testid') || '') +
-                  ' | cursor=' + getComputedStyle(el).cursor + ' | class=' + String(el.getAttribute('class') || '').slice(0, 40));
-      }
-    });
-    return list;
-  }
-  function cards_hover(root) {
-    ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'mousemove'].forEach(function (name) { root.dispatchEvent(new MouseEvent(name, {bubbles: true, view: window})); });
-  }
-  window.__zygoteCards = {
-    redraw: function () { scan('python'); },                                     // Z 2.19.125.1: Zygote asks for the outlines again (page loaded, address changed)
-    reset: function () {                                                        // Z 2.19.125: the page moved to another conversation: what was told and shown before belongs to the old one; the page is scanned afresh
-      told = '?'; shown = null; mode = 'none';
-      scan('reset');
-    },
-    want: function (how) {                                                      // Z 2.19.106: Get ZIP lights ('yellow') only with its card shown: scrolled into view once per version, outlined
-      mode = how;
-      var card = newest();
-      outline(card);
-      if (card && how === 'yellow' && shown !== card.key) { shown = card.key; card.root.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'}); }
-    },
-    look: function () {                                                         // what the newest card says: nothing is scrolled, pressed or decided here
-      var card = newest(), all = cards().map(function (one) { return one.key; });             // Z 2.19.90: every card of the whole page too (top to bottom), so the Zygote log shows what was read
-      return card ? {found: true, version: card.key, words: card.words, coded: coded(card), versions: all, size: [window.innerWidth, window.innerHeight], rows: rows()} : {found: false, versions: all, size: [window.innerWidth, window.innerHeight], rows: rows()};
-    },
-    go: function (auto) {                                                       // Zygote decided: this card is taken. Scroll to it; with Auto install press its download (a download drawn only later is pressed by the observer)
-      var card = newest();
-      if (!card) { return {found: false}; }
-      card.root.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
-      var answer = {found: true, version: card.key, words: card.words, pressed: false, waiting: false, controls: []};
-      if (!auto) { return answer; }
-      var done = pressIt(card, 'press');
-      if (!done.pressed) { cards_hover(card.root); done = pressIt(card, 'press'); }
-      if (done.pressed) { answer.label = done.label; answer.pressed = true; return answer; }
-      if (done.found) { answer.control = {label: done.label, score: done.score, sure: done.sure}; }                  // found, not pressed: Zygote says so truthfully
-      if (waiting) { waiting.disconnect(); }
-      waiting = new MutationObserver(function () {
-        var late = pressIt(card, 'press_only');
-        if (late.pressed) { waiting.disconnect(); waiting = null; console.log('ZYGOTE_CARD:' + JSON.stringify({pressed: true, label: late.label, words: card.words})); }
-      });
-      waiting.observe(document.body, {childList: true, subtree: true, attributes: true});
-      answer.waiting = true;
-      answer.controls = listing(card);
-      return answer;
-    }
-  };
-  new MutationObserver(function () { scan('content'); }).observe(document.body, {childList: true, subtree: true, characterData: true});          // Z 2.19.126.9: EVERY change of the page's content runs the finder (it used to run only when the change carried a card word)
-  new MutationObserver(function () { redraw('style'); }).observe(document.body, {attributes: true, attributeFilter: ['style'], subtree: true});          // the page cleared an outline (style attribute rewritten): drawn again
-  ['scroll', 'click', 'load', 'resize', 'focus', 'pageshow', 'visibilitychange'].forEach(function (name) { window.addEventListener(name, scan, true); });          // Z 2.19.126.9: and every page event
-  scan('start');
-})()'''
-CARDS_LOOK_SCRIPT = 'JSON.stringify(window.__zygoteCards ? window.__zygoteCards.look() : {found: false})'
-CARDS_GO_SCRIPT = 'JSON.stringify(window.__zygoteCards ? window.__zygoteCards.go(__AUTO__) : {found: false})'
-CARDS_REDRAW_SCRIPT = 'if (window.__zygoteCards) { window.__zygoteCards.redraw(); }'
-CARDS_RESET_SCRIPT = 'if (window.__zygoteCards) { window.__zygoteCards.reset(); }'
-CARDS_WANT_SCRIPT = 'if (window.__zygoteCards) { window.__zygoteCards.want("__HOW__"); }'
-
-
-def cards_script(version, project=None):
-    """The card script for a project whose own version text is `version` ("VFlow_2.0.243"): the letters before its numbers are the name a card must carry ('' = numbers alone)."""
-    clues = core.chat_clues()
-    texts = core.chatbot_texts()
-    speech = {'marker': texts['reply_marker'], 'none': texts['reply_none_phrase'], 'pull': texts['reply_pull_phrase']}
-    return CARDS_SCRIPT.replace('__TAGS__', json.dumps(core.helper_tags(project) if project else [])).replace('__NAME__', json.dumps(core.card_name_of(version))).replace('__COLORS__', json.dumps(clues['outline'])).replace('__SPEECH__', json.dumps(speech)).replace('__BOXES__', json.dumps(clues.get('card_boxes') or {})).replace('__ROWS__', json.dumps(clues.get('page_rows') or {})).replace('__DOWNLOAD__', json.dumps({'spec': clues['kinds'].get('download'), 'press_at': clues['press_at_with_guard'], 'guard_word': clues['guard_word']}))
-
-
-# The HANDOFF cards of the chat (Z 2.19.90; no timer: the page's own change events). A handoff is a file the chat made for ANOTHER Zygote project: its own file card, not inside a ZIP, and its name
-# always starts with the capital letters HANDOFF (the naming contract in DOCTRINE.md). The page only READS: the newest handoff card (the lowest on the page) is told to Zygote
-# (ZYGOTE_HANDOFF:{"name": text or null}); Zygote decides what the button shows. "go" presses the download control that sits in the card with that name (the same finder, the same guard word).
-PAGE_SCRUB_SCRIPT = r'''(function () {
-  var data = __SETTINGS__, lines = [], skip = {}, keep = data.keep_attributes;
-  data.skip_tags.forEach(function (tag) { skip[tag] = true; });
-  function wants(el) {                                                          // a download control is kept even when it is hidden until the mouse is over its card
-    var words = (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '');
-    return words.toLowerCase().indexOf(data.keep_word) >= 0;
-  }
-  function holds(el) { return wants(el) || !!el.querySelector('[aria-label*="' + data.keep_word + '" i], [title*="' + data.keep_word + '" i]'); }
-  function hidden(el) { var style = getComputedStyle(el); return style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0'; }
-  function attrs(el, mark) {
-    var out = '';
-    keep.forEach(function (name) { if (el.hasAttribute(name)) { out += ' ' + name + '="' + String(el.getAttribute(name)).replace(/"/g, "'").slice(0, data.attribute_chars) + '"'; } });
-    return out + (mark ? ' data-zygote-hidden="1"' : '');
-  }
-  function walk(el, depth) {
-    var tag = el.tagName;
-    if (skip[tag.toUpperCase()]) { return; }
-    var off = hidden(el);
-    if (off && !holds(el)) { return; }
-    var pad = new Array(Math.min(depth, 40) + 1).join(' '), low = tag.toLowerCase();
-    lines.push(pad + '<' + low + attrs(el, off) + '>');
-    for (var node = el.firstChild; node; node = node.nextSibling) {
-      if (node.nodeType === 1) { walk(node, depth + 1); }
-      else if (node.nodeType === 3) { var text = node.nodeValue.replace(/\s+/g, ' ').trim(); if (text) { lines.push(pad + ' ' + text.slice(0, data.line_chars)); } }
-    }
-    lines.push(pad + '</' + low + '>');
-  }
-  if (document.body) { walk(document.body, 0); }
-  return JSON.stringify(lines);
-})()'''
-
-
-HANDOFF_SCRIPT = r'''(function () {
-  if (window.__zygoteHandoff) { return; }
-  var find = ''' + FINDER + r''', download = __DOWNLOAD__, told = '?';
+# Z 2.20.25.39 (Luis: ONE finder): the handoff reader below is the SECOND part of the ONE page script (CARDS_SCRIPT). It is a function the card script calls with its own finder and download clues; it has no observer and no
+# injection of its own. Both kinds of file card, and the command words of data/zygote_commands.json, are read by the one script on every page event.
+HANDOFF_SCRIPT = r'''(function (find, download) {
+  var told = '?';
   var named = /^HANDOFF(?:$|[\s_\-.])/;                                          // the card shows a TITLE ("HANDOFF Zygote core update", no extension); the side panel shows the file name: both start with HANDOFF
   function holdsFile(root) {                                                    // Z 2.19.105: only a FILE card counts, never the chatbot's talk: the box says 'Document' or holds a download control
     return (root.textContent || '').indexOf('Document') >= 0 || !!root.querySelector('[download], [aria-label*="ownload" i], [title*="ownload" i]');
@@ -596,6 +334,8 @@ HANDOFF_SCRIPT = r'''(function () {
     return {found: true, name: card.name, pressed: false, rightclick: true, seen: false, how: 'menu', probe: chain.probe, before: before};
   }
   window.__zygoteHandoff = {
+    scan: scan,                                                                 // Z 2.20.25.39 (Luis): the ONE finder runs this on every page event (no observer of its own any more)
+    cards: cards,                                                               // and reads the handoff cards for the command HANDOFF
     go: function () { return take(newest()); },                                 // Zygote decided: the newest handoff is taken
     fetch: function (wanted) { return take(newest(isNamed(wanted)), true); },         // Z 2.19.126.71: the MCP download command: the card of the file the chatbot named is taken the same way
     look: function () {                                                         // a fresh scan at press time: the page is read NOW, not from what an earlier scan told
@@ -618,15 +358,324 @@ HANDOFF_SCRIPT = r'''(function () {
     if (chain.named) { chain.named.click(); return {found: true, name: card.name, pressed: true, label: chain.label(chain.named), seen: true, how: 'label', probe: chain.probe}; }
     return rightClick(card, chain);                                           // Z 2.19.94: no control at all: ask the card's own right-click menu for its Download (no guessing at icons)
   }
-  function mark(text) { return text.indexOf('HANDOFF') >= 0; }
-  new MutationObserver(function (changes) {
-    for (var i = 0; i < changes.length; i++) {
-      var change = changes[i], nodes = change.addedNodes || [];
-      if (change.type === 'characterData' ? mark(change.target.nodeValue || '') : Array.prototype.some.call(nodes, function (n) { return mark(n.textContent || ''); })) { scan(); return; }
+  return window.__zygoteHandoff;
+})'''
+
+# The ZIP cards of the chat (no timer: the page's own change events). A card is the box that shows a file name and "ZIP". The page only READS: the box is known by the project's own
+# name and a version number together (the name is the letters before the numbers of the project's own version, space, underscore, dash or line break between: never a fixed list),
+# so a "Download app" control never matches. Every card gets a plain outline. The newest card (the highest version) is told to Zygote (ZYGOTE_ZIP:{"version": digits or null}); ZYGOTE decides
+# whether it is newer than the project (ONE compare, in Python: core.version_key) and says (want) how it is outlined: 'yellow' = newer, waiting; 'green' = being taken; 'none' = plain.
+# The download button inside the card may be drawn only while the mouse is over it: "go" asks the page to show it (the same mouse-over) and presses it the moment it exists.
+CARDS_SCRIPT = r'''(function () {
+  if (window.__zygoteCards) { return; }
+  var find = ''' + FINDER + r''', download = __DOWNLOAD__, handoff = ''' + HANDOFF_SCRIPT.strip() + r'''(find, download);                                   // the finder that always found the download button (the clues are data), with the card's own words as the guard
+  var told = '?', mode = 'none', waiting = null, name = __NAME__, colors = __COLORS__, tags = __TAGS__, speech = __SPEECH__, boxes = (__BOXES__[location.hostname] || []).join(', '), lastRects = '', rowsSpec = __ROWS__[location.hostname] || null, commandWords = __COMMANDS__;
+  var join = '[\\s_\\-\\u00a0]*';                                                 // a space, an underscore, a dash or a line break between the name and the numbers
+  var soft = Array.from(name.replace(/[^\p{L}\p{N}]/gu, '')).join('[\\s_\\-.\\u00a0]*');       // Z 2.19.117: the name as letters and digits in order, any separators between them (a page turns Z_TEST into Z TEST)
+  var pattern = new RegExp((soft ? soft + join : '') + '(\\d+(?:[\\s_\\-.\\u00a0]+\\d+)+)', 'iu');     // Z 2.20.25.28: the numbers of a version may be joined by dots, spaces, dashes or underscores (a chat turned R_0.0.2 into R_0_0_2); the key below is always dotted
+  var gap = '[\\s_\\-.\\u00a0]*';                                              // Z 2.19.126.28: between the parts of a version ANY of a space, a dot, a dash or an underscore (a page turns Z_2.19.126.27_Dude.1 into Z 2.19.126.27 Dude 1)
+  var tail = tags.length ? new RegExp('^' + gap + '(' + tags.join('|') + ')' + gap + '(\\d+)', 'i') : null;     // the helper's own name (the data says which) and the one more number after it (tags are letters and digits only: core.helper_tags)
+  function lastMatch(words) {                                                   // Z 2.20.25.30: the LAST name+numbers in the card's words is the version ("VFlow 12 15 1620 VFlow 2.0.331 YPJR": the date stamp is no version); a card with one match gives that one
+    var all = new RegExp(pattern.source, 'giu'), one, last = null;
+    while ((one = all.exec(words)) !== null) { last = one; if (one[0] === '') { all.lastIndex++; } }
+    return last;
+  }
+  function coded(card) {                                                        // Z 2.19.117: the card carries the code Zygote put in the ZIP's name (a whole word, letters only)
+    var code = String(window.__zygoteCode || '');
+    return !!code && new RegExp('(^|[^A-Za-z])' + code + '([^A-Za-z]|$)', 'i').test(card.full);
+  }
+  function coreCoded() {                                                        // Z 2.19.126.42: the CORE ZIP of Push CORE ("CORE_<code>.zip": no project name, no version) is no card the finder lists, but the page shows its name: with this send's code it was SENT
+    var code = String(window.__zygoteCode || '');
+    if (!code) { return false; }
+    var want = new RegExp('(^|[^A-Za-z])CORE[\\s_\\-.\\u00a0]*' + code + '([^A-Za-z]|$)', 'i'), walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), node;
+    while ((node = walker.nextNode())) {
+      if (node.parentElement && node.parentElement.closest('form, [contenteditable], textarea, [data-testid="chat-input"]')) { continue; }          // a file still sitting in the message box was only pasted
+      if (want.test(node.nodeValue || '')) { return true; }
     }
-  }).observe(document.body, {childList: true, subtree: true, characterData: true});
-  scan();
+    return false;
+  }
+  function sure(text) { return /^zip$/i.test(text) || /\.zip$/i.test(text); }
+  function textOf(el) {                                                         // the words of a box: its text pieces with ONE space between (a card's name, version and ZIP are separate pieces), the invisible marks the page puts around the file name gone, once
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), pieces = [], node;
+    while ((node = walker.nextNode())) { pieces.push(node.nodeValue || ''); }
+    return pieces.join(' ').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad\ue000-\uf8ff]/g, '').replace(/\s+/g, ' ').trim();
+  }
+  function rootOf(node) {                                                       // the whole card: from the words up while the parent holds nothing more than the same words (the download button is only a picture)
+    var top = node.parentElement;
+    while (top && top.parentElement && !pattern.test(textOf(top))) { top = top.parentElement; if (textOf(top).length > 120) { return null; } }
+    if (!top) { return null; }
+    var base = textOf(top).length;
+    for (var up = 0; top.parentElement && up < 6; up++) {
+      var next = top.parentElement;
+      if (next === document.body || textOf(next).length > base + 2) { break; }
+      top = next;
+    }
+    return top;
+  }
+  function regionOf(el) {                                                       // the scrolling box the element lives in (the message list, or a side panel); the page itself when none scrolls
+    for (var box = el; box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      var flow = getComputedStyle(box).overflowY;
+      if ((flow === 'auto' || flow === 'scroll') && box.scrollHeight > box.clientHeight + 1) { return box; }
+    }
+    return document.body;
+  }
+  function cards() {
+    var found = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), node;
+    // Z 2.19.126.9: one card is ONE entry (its name and its 'ZIP' label are two words of the same box; the old test compared the box with entries, never equal, so a card was counted twice)
+    while ((node = walker.nextNode())) {
+      if (!sure((node.nodeValue || '').trim())) { continue; }
+      if (node.parentElement && node.parentElement.closest('form, [contenteditable], textarea, [data-testid="chat-input"]')) { continue; }          // Z 2.19.125.1: a file sitting in the message box (pasted, not sent yet) is never a card
+      var box = boxes && node.parentElement ? node.parentElement.closest(boxes) : null;                                                     // Z 2.19.126.1: on a page whose card boxes are known (data/chat_clues.json 'card_boxes'), only text INSIDE such a box is a card: an inline mention of a ZIP name in an answer never is
+      if (boxes && !box) { continue; }
+      var root = box || rootOf(node), words = root ? textOf(root) : '', version = lastMatch(words);
+      if (root && version && !found.some(function (one) { return one.root === root; })) {
+        var extra = tail ? tail.exec(words.slice(version.index + version[0].length)) : null;                       // Z 2.19.126.28: the key = the numbers, then (when the helper's name and one more number follow) that number: Z 2.19.126.27 Dude 1 -> 2.19.126.27.1
+        var dotted = version[1].replace(/[\s_\-\u00a0]+/g, '.');        // Z 2.20.25.36: ONE backslash in a regex literal (build 28 wrote two: the class then held the letters u and a and the digit 0, and "2.20.25.32" became "2.2..25.32")
+        found.push({root: root, node: node, version: dotted, key: dotted + (extra ? '.' + extra[2] : ''), words: words.trim().slice(0, 80), full: words});
+      }
+    }
+    var size = found.map(function (one) { return textOf(regionOf(one.root)).length; }), most = Math.max.apply(null, size.concat([0]));
+    return found.filter(function (one, i) { return size[i] >= most * 0.5; });          // the chat is the region with the words of the whole conversation: a file shown again in a side panel (its region holds almost no text) is not a card
+  }
+  function later(a, b) {                                                        // true when version a is newer than version b (numbers, part by part): used to PICK the newest card on the page only
+    var x = a.split('.'), y = b.split('.');
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+      var p = parseInt(x[i] || '0', 10), q = parseInt(y[i] || '0', 10);
+      if (p !== q) { return p > q; }
+    }
+    return false;
+  }
+  function bestOf(list) {                                                       // Z 2.19.123.3: the card with the highest version ALWAYS wins; the same version: the one with the sent code, then the lowest one on the page
+    var best = null;
+    for (var i = 0; i < list.length; i++) {
+      if (!best || later(list[i].key, best.key)) { best = list[i]; continue; }
+      if (later(best.key, list[i].key)) { continue; }
+      var mine = coded(list[i]), held = coded(best);
+      if (mine !== held) { if (mine) { best = list[i]; } continue; }
+      if (list[i].root.getBoundingClientRect().top >= best.root.getBoundingClientRect().top) { best = list[i]; }
+    }
+    return best;
+  }
+  function view() {                                                             // Z 2.20.25.39 (Luis: ONE finder, Pull is decided by the command): what the page shows NOW, read fresh at every call. A ZIP card is OFFERED only when the command of the JSON list that brings a ZIP (PULL REQUEST) stands in the SAME message; the newest OFFERED card is the one Pull is about. A card with no such command is told as unoffered (the Log says so), never taken.
+    var all = cards(), said = readCommands(all), taken = all.filter(function (card) { return said.some(function (one) { return one.kind === 'zip' && one.zip === card; }); });
+    return {all: all, said: said, offered: taken, best: bestOf(taken)};
+  }
+  function newest() { return view().best; }
+  var shown = null;                                                             // the version whose card was scrolled into view for the light
+  var styled = [];                                                              // the boxes Zygote outlined before: one that is no longer a card (the page drew the card inside another box) loses its outline
+  function outline(chosen) {                                                    // Z 2.19.126.28: GREEN around every ZIP card that is used up; YELLOW only around the card that makes Pull light (Zygote says so with want('yellow')). Two yellows, or a yellow card with a grey Pull, means the key is wrong. Colors are data (chat_clues.json 'outline')
+    var all = cards(), roots = [], i;
+    for (i = 0; i < all.length; i++) { roots.push(all[i].root); }
+    for (i = 0; i < styled.length; i++) { if (roots.indexOf(styled[i]) < 0) { styled[i].style.outline = ''; styled[i].style.outlineOffset = ''; } }
+    for (i = 0; i < all.length; i++) {
+      var style = all[i].root.style, waiting_card = !!chosen && mode === 'yellow' && all[i].root === chosen.root;          // Z 2.19.126.28: YELLOW only on the card that makes Pull light; every other card (older, or already pulled) is GREEN = used up
+      style.outline = '4px solid ' + (waiting_card ? colors.back : colors.sent); style.outlineOffset = '3px';
+    }
+    styled = roots;
+  }
+  function lost() {                                                             // Z 2.19.125.1: a box Zygote outlined that the page has since restyled (its outline is gone)
+    for (var i = 0; i < styled.length; i++) { if (!styled[i].style.outline) { return true; } }
+    return false;
+  }
+  function redraw(why) {                                                        // Z 2.19.125.1: the outlines are drawn again on every event that can have cleared them (never in a loop: only when one is missing)
+    var gone = lost(), count = cards().length;
+    if (gone || count !== styled.length) {
+      if (gone) { console.log('ZYGOTE_OUTLINE:' + JSON.stringify({trigger: typeof why === 'string' ? why : (why && why.type) || 'event', lost: styled.filter(function (one) { return !one.style.outline; }).length, cards: count})); }          // Z 2.19.126.1: WHICH event found an outline gone (names and numbers only)
+      outline(newest());
+    }
+    rects(typeof why === 'string' ? why : (why && why.type) || 'event');
+  }
+  function rects(why) {                                                         // Z 2.19.126.1: every card's rectangle on the page (numbers only): Zygote draws its own outline over them and logs them; a repeat of the same numbers is not told again
+    var out = cards().map(function (one) {
+      var box = one.root.getBoundingClientRect();
+      return {x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height), v: one.key, coded: coded(one) ? 1 : 0};
+    });
+    var key = JSON.stringify(out) + '|' + window.innerWidth + 'x' + window.innerHeight;
+    if (key === lastRects) { return; }
+    lastRects = key;
+    console.log('ZYGOTE_RECTS:' + JSON.stringify({why: why, w: window.innerWidth, h: window.innerHeight, rects: out}));
+  }
+  function position(card) {                                                     // where the card sits in the chat: the scroll offset and total height of its scrolling box, and its turn (the number of the box's child that holds it). No text.
+    if (!card) { return null; }
+    var box = regionOf(card.root), child = card.root, turn = 0;
+    while (child.parentElement && child.parentElement !== box) { child = child.parentElement; }
+    if (child.parentElement === box) { turn = Array.prototype.indexOf.call(box.children, child); }
+    var scrolling = box === document.body || box === document.documentElement;
+    return {offset: Math.round(scrolling ? window.scrollY : box.scrollTop), height: Math.round(scrolling ? document.body.scrollHeight : box.scrollHeight), turn: turn};
+  }
+  function reply() {                                                            // Z 2.19.124.4: the chat's answer to Zygote's question, looked for by the agreed words only: the page after the question's last words is searched, the words found are told, and none of the text is kept or told
+    var full = textOf(document.body).toLowerCase(), at = full.lastIndexOf(speech.marker.toLowerCase());
+    if (at < 0) { return null; }
+    var after = full.slice(at + speech.marker.length);
+    return after.indexOf(speech.none.toLowerCase()) >= 0 ? 'none' : (after.indexOf(speech.pull.toLowerCase()) >= 0 ? 'pull' : null);
+  }
+  function rows() {                                                             // Z 2.19.126.9: which messages the page has DRAWN. A long chat draws only its newest turns (the older ones are empty placeholders): a card in a turn that is not drawn cannot be seen, and the count says so (numbers only)
+    if (!rowsSpec) { return null; }
+    var pattern = new RegExp(rowsSpec.label), first = null, last = null, total = null, drawn = 0;
+    Array.prototype.forEach.call(document.querySelectorAll(rowsSpec.selector), function (el) {
+      var found = pattern.exec(el.getAttribute('aria-label') || '');
+      if (!found) { return; }
+      var number = parseInt(found[1], 10);
+      total = parseInt(found[2], 10); drawn++;
+      first = first === null ? number : Math.min(first, number); last = last === null ? number : Math.max(last, number);
+    });
+    return total === null ? null : {first: first, last: last, total: total, drawn: drawn};
+  }
+  function messageOf(node, roots) {                                             // Z 2.20.25.36: the message that holds a text: the highest box above it that holds at most one file card of the kind asked (and not the whole chat)
+    var box = node.parentElement, best = box;
+    for (var up = 0; box && box !== document.body && up < 14; up++) {
+      var inside = roots.filter(function (root) { return box.contains(root); }).length;
+      if (inside > 1 || textOf(box).length > 12000) { break; }
+      best = box; box = box.parentElement;
+    }
+    return best;
+  }
+  function outermost(list) {                                                    // the boxes of a list that sit inside no other box of the list
+    return list.filter(function (root) { return !list.some(function (other) { return other !== root && other.contains(root); }); });
+  }
+  function readCommands(all) {                                                  // Z 2.20.25.39 (Luis: ONE finder): the command words of data/zygote_commands.json (PULL REQUEST, HANDOFF, later more) read in the page's own text, each with the file card of ITS kind in the SAME message (a ZIP card, or a handoff card). The ONE place the commands are read; it reads and returns, it tells nothing and presses nothing
+    var found = [], zips = all.map(function (one) { return one.root; }), files = handoff.cards(), walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), node;
+    var roots = {zip: outermost(zips), handoff: outermost(files.map(function (one) { return one.root; }))};
+    var wanted = commandWords.map(function (one) { return {words: one.words, kind: one.card, test: new RegExp('(^|[^A-Za-z])' + one.words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+') + '([^A-Za-z]|$)')}; });
+    while ((node = walker.nextNode())) {
+      var text = node.nodeValue || '';
+      if (!text || (node.parentElement && node.parentElement.closest('form, [contenteditable], textarea, [data-testid="chat-input"], script, style'))) { continue; }
+      for (var w = 0; w < wanted.length; w++) {
+        if (!wanted[w].test.test(text)) { continue; }
+        var box = messageOf(node, roots[wanted[w].kind] || []), zip = null, file = null, i;
+        if (wanted[w].kind === 'zip') { for (i = 0; i < all.length; i++) { if (box.contains(all[i].root)) { zip = all[i]; } } }
+        else { for (i = 0; i < files.length; i++) { if (box.contains(files[i].root)) { file = files[i]; } } }
+        var names = wanted[w].kind === 'zip' ? (textOf(box).match(/[A-Za-z0-9_.\-]+\.zip/gi) || []).length : 0, words = wanted[w].words, kind = wanted[w].kind;
+        if (!found.some(function (one) { return one.words === words && one.zip === zip && one.file === file; })) { found.push({words: words, kind: kind, zip: zip, file: file, names: names}); }
+      }
+    }
+    return found;
+  }
+  function tellable(list) {                                                     // what Zygote is told of the commands: the words, the kind, the card's key or file name, whether it carries the code: numbers and names, no page text
+    return list.map(function (one) { return {words: one.words, kind: one.kind, card: one.zip ? one.zip.key : (one.file ? one.file.name : null), coded: one.zip ? coded(one.zip) : false, names: one.names}; });
+  }
+  function scan(why) {                                                          // Z 2.19.126.9: the finder: it READS, MARKS and TELLS. Every page event runs it (a change of content, a scroll, a resize, a click, the load); it keeps no list of its own and has no timer
+    handoff.scan();                                                             // Z 2.20.25.39: the handoff cards are read by the same event (they used to have an observer of their own)
+    var seen = rows(), look = view(), card = look.best, now = card ? card.key : null, all = look.all, versions = all.map(function (one) { return one.key; }), hasCode = all.some(coded) || coreCoded(), answer = reply();
+    var offered = look.offered.map(function (one) { return one.key; }), unoffered = all.filter(function (one) { return look.offered.indexOf(one) < 0; }).map(function (one) { return one.key; });
+    outline(card);
+    rects(typeof why === 'string' ? why : (why && why.type) || 'scan');
+    var said = tellable(look.said), own = !!card && coded(card), key = now + '|' + versions.join(',') + '|' + offered.join(',') + '|' + hasCode + '|' + own + '|' + answer + '|' + JSON.stringify(seen) + '|' + JSON.stringify(said);   // also what the chat answered (none, pull or nothing yet), which messages the page draws and which command words it shows
+    if (key !== told) { told = key; console.log('ZYGOTE_ZIP:' + JSON.stringify({version: now, versions: versions, offered: offered, unoffered: unoffered, coded: hasCode, own: own, commands: said, reply: answer, at: position(card), rows: seen, why: typeof why === 'string' ? why : (why && why.type) || 'scan'})); }
+  }
+  function guard(version) {                                                     // the card's own words: its name (the project's), the separators and its version
+    var safe = function (text) { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+    return {source: (soft ? soft + join : '') + safe(version), version: version};
+  }
+  function pressIt(card, act) {                                                 // the old finder, asked only about controls that sit with THIS card's words (a card of another version never)
+    return find({kind: 'download', act: act, spec: download.spec, press_at: download.press_at, guard_word: download.guard_word, guard: guard(card.version)});
+  }
+  function listing(card) {                                                      // what the card holds, for the Zygote log when no download is pressed: every element in it
+    var list = [];
+    Array.prototype.forEach.call(card.root.querySelectorAll('*'), function (el) {
+      if (list.length < 40) {
+        list.push(el.tagName.toLowerCase() + ' | role=' + (el.getAttribute('role') || '') + ' | label=' + (el.getAttribute('aria-label') || '') + ' | title=' + (el.getAttribute('title') || '') + ' | testid=' + (el.getAttribute('data-testid') || '') +
+                  ' | cursor=' + getComputedStyle(el).cursor + ' | class=' + String(el.getAttribute('class') || '').slice(0, 40));
+      }
+    });
+    return list;
+  }
+  function cards_hover(root) {
+    ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'mousemove'].forEach(function (name) { root.dispatchEvent(new MouseEvent(name, {bubbles: true, view: window})); });
+  }
+  window.__zygoteCards = {
+    redraw: function () { scan('python'); },                                     // Z 2.19.125.1: Zygote asks for the outlines again (page loaded, address changed)
+    reset: function () {                                                        // Z 2.19.125: the page moved to another conversation: what was told and shown before belongs to the old one; the page is scanned afresh
+      told = '?'; shown = null; mode = 'none';
+      scan('reset');
+    },
+    want: function (how) {                                                      // Z 2.19.106: Get ZIP lights ('yellow') only with its card shown: scrolled into view once per version, outlined
+      mode = how;
+      var card = newest();
+      outline(card);
+      if (card && how === 'yellow' && shown !== card.key) { shown = card.key; card.root.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'}); }
+    },
+    look: function () {                                                         // what the newest OFFERED card says: nothing is scrolled, pressed or decided here
+      var looked = view(), card = looked.best, all = looked.all.map(function (one) { return one.key; });             // Z 2.19.90: every card of the whole page too (top to bottom), so the Zygote log shows what was read
+      var unoffered = looked.all.filter(function (one) { return looked.offered.indexOf(one) < 0; }).map(function (one) { return one.key; });          // Z 2.20.25.39: the cards whose message has no PULL REQUEST
+      return card ? {found: true, version: card.key, words: card.words, coded: coded(card), versions: all, unoffered: unoffered, size: [window.innerWidth, window.innerHeight], rows: rows()} : {found: false, versions: all, unoffered: unoffered, size: [window.innerWidth, window.innerHeight], rows: rows()};
+    },
+    go: function (auto) {                                                       // Zygote decided: this card is taken. Scroll to it; with Auto install press its download (a download drawn only later is pressed by the observer)
+      var card = newest();
+      if (!card) { return {found: false}; }
+      card.root.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+      var answer = {found: true, version: card.key, words: card.words, pressed: false, waiting: false, controls: []};
+      if (!auto) { return answer; }
+      var done = pressIt(card, 'press');
+      if (!done.pressed) { cards_hover(card.root); done = pressIt(card, 'press'); }
+      if (done.pressed) { answer.label = done.label; answer.pressed = true; return answer; }
+      if (done.found) { answer.control = {label: done.label, score: done.score, sure: done.sure}; }                  // found, not pressed: Zygote says so truthfully
+      if (waiting) { waiting.disconnect(); }
+      waiting = new MutationObserver(function () {
+        var late = pressIt(card, 'press_only');
+        if (late.pressed) { waiting.disconnect(); waiting = null; console.log('ZYGOTE_CARD:' + JSON.stringify({pressed: true, label: late.label, words: card.words})); }
+      });
+      waiting.observe(document.body, {childList: true, subtree: true, attributes: true});
+      answer.waiting = true;
+      answer.controls = listing(card);
+      return answer;
+    }
+  };
+  new MutationObserver(function () { scan('content'); }).observe(document.body, {childList: true, subtree: true, characterData: true});          // Z 2.19.126.9: EVERY change of the page's content runs the finder (it used to run only when the change carried a card word)
+  new MutationObserver(function () { redraw('style'); }).observe(document.body, {attributes: true, attributeFilter: ['style'], subtree: true});          // the page cleared an outline (style attribute rewritten): drawn again
+  ['scroll', 'click', 'load', 'resize', 'focus', 'pageshow', 'visibilitychange'].forEach(function (name) { window.addEventListener(name, scan, true); });          // Z 2.19.126.9: and every page event
+  scan('start');
 })()'''
+CARDS_LOOK_SCRIPT = 'JSON.stringify(window.__zygoteCards ? window.__zygoteCards.look() : {found: false})'
+CARDS_GO_SCRIPT = 'JSON.stringify(window.__zygoteCards ? window.__zygoteCards.go(__AUTO__) : {found: false})'
+CARDS_REDRAW_SCRIPT = 'if (window.__zygoteCards) { window.__zygoteCards.redraw(); }'
+CARDS_RESET_SCRIPT = 'if (window.__zygoteCards) { window.__zygoteCards.reset(); }'
+CARDS_WANT_SCRIPT = 'if (window.__zygoteCards) { window.__zygoteCards.want("__HOW__"); }'
+
+
+def cards_script(version, project=None):
+    """The ONE page script (Z 2.20.25.39: the ZIP finder and the handoff finder are one script, one finder) for a project whose own version text is `version` ("VFlow_2.0.243"): the letters before its numbers are the name a ZIP card must carry ('' = numbers alone)."""
+    clues = core.chat_clues()
+    texts = core.chatbot_texts()
+    speech = {'marker': texts['reply_marker'], 'none': texts['reply_none_phrase'], 'pull': texts['reply_pull_phrase']}
+    return CARDS_SCRIPT.replace('__TAGS__', json.dumps(core.helper_tags(project) if project else [])).replace('__NAME__', json.dumps(core.card_name_of(version))).replace('__COLORS__', json.dumps(clues['outline'])).replace('__SPEECH__', json.dumps(speech)).replace('__BOXES__', json.dumps(clues.get('card_boxes') or {})).replace('__COMMANDS__', json.dumps([{'words': one['words'], 'card': one['card']} for one in core.zygote_commands()['commands']])).replace('__ROWS__', json.dumps(clues.get('page_rows') or {})).replace('__DOWNLOAD__', json.dumps({'spec': clues['kinds'].get('download'), 'press_at': clues['press_at_with_guard'], 'guard_word': clues['guard_word']}))
+
+
+# The HANDOFF cards of the chat (Z 2.19.90; no timer: the page's own change events). A handoff is a file the chat made for ANOTHER Zygote project: its own file card, not inside a ZIP, and its name
+# always starts with the capital letters HANDOFF (the naming contract in DOCTRINE.md). The page only READS: the newest handoff card (the lowest on the page) is told to Zygote
+# (ZYGOTE_HANDOFF:{"name": text or null}); Zygote decides what the button shows. "go" presses the download control that sits in the card with that name (the same finder, the same guard word).
+PAGE_SCRUB_SCRIPT = r'''(function () {
+  var data = __SETTINGS__, lines = [], skip = {}, keep = data.keep_attributes;
+  data.skip_tags.forEach(function (tag) { skip[tag] = true; });
+  function wants(el) {                                                          // a download control is kept even when it is hidden until the mouse is over its card
+    var words = (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '');
+    return words.toLowerCase().indexOf(data.keep_word) >= 0;
+  }
+  function holds(el) { return wants(el) || !!el.querySelector('[aria-label*="' + data.keep_word + '" i], [title*="' + data.keep_word + '" i]'); }
+  function hidden(el) { var style = getComputedStyle(el); return style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0'; }
+  function attrs(el, mark) {
+    var out = '';
+    keep.forEach(function (name) { if (el.hasAttribute(name)) { out += ' ' + name + '="' + String(el.getAttribute(name)).replace(/"/g, "'").slice(0, data.attribute_chars) + '"'; } });
+    return out + (mark ? ' data-zygote-hidden="1"' : '');
+  }
+  function walk(el, depth) {
+    var tag = el.tagName;
+    if (skip[tag.toUpperCase()]) { return; }
+    var off = hidden(el);
+    if (off && !holds(el)) { return; }
+    var pad = new Array(Math.min(depth, 40) + 1).join(' '), low = tag.toLowerCase();
+    lines.push(pad + '<' + low + attrs(el, off) + '>');
+    for (var node = el.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === 1) { walk(node, depth + 1); }
+      else if (node.nodeType === 3) { var text = node.nodeValue.replace(/\s+/g, ' ').trim(); if (text) { lines.push(pad + ' ' + text.slice(0, data.line_chars)); } }
+    }
+    lines.push(pad + '</' + low + '>');
+  }
+  if (document.body) { walk(document.body, 0); }
+  return JSON.stringify(lines);
+})()'''
+
+
 PASTED_TEXT_NAME = 'pasted_text.txt'                                 # Z 2.19.112: the one stable name of the text file a long paste becomes (held in memory)
 COPIED_CHAT_NAME = 'chat_copy.txt'                                   # Z 2.19.111: the one stable name of the text file a copied chat becomes (held in memory, never written to disk)
 
@@ -673,12 +722,6 @@ MIC_ON_SCRIPT = 'window.__zygoteMic ? window.__zygoteMic(true) : -1'
 HANDOFF_LOOK_SCRIPT = 'JSON.stringify(window.__zygoteHandoff ? window.__zygoteHandoff.look() : {name: null})'
 HANDOFF_GO_SCRIPT = 'JSON.stringify(window.__zygoteHandoff ? window.__zygoteHandoff.go() : {found: false})'
 FETCH_SCRIPT = 'JSON.stringify(window.__zygoteHandoff ? window.__zygoteHandoff.fetch(__NAME__) : {found: false})'      # Z 2.19.126.71: the MCP download command: the card of the file the chatbot named
-
-
-def handoff_script():
-    """The handoff script with the download clues (data) put in."""
-    clues = core.chat_clues()
-    return HANDOFF_SCRIPT.replace('__DOWNLOAD__', json.dumps({'spec': clues['kinds'].get('download'), 'press_at': clues['press_at_with_guard'], 'guard_word': clues['guard_word']}))
 
 
 # Build ZIP: press the voice conversation's stop control when it is a sure match, then focus the page's message box, put the text in it. It answers by a console message.
@@ -1225,6 +1268,11 @@ class ChatbotPanel(TabColored):
         self.passed = None                                      # Z 2.19.126.16: the posting a Reset or a Cancel on Pull passed over, in memory only: {'kind': 'reset' | 'cancel', 'version', 'turn', 'count'}; the finder ignores that posting
         self.buttons = ChatButtons(self)                      # Z 2.19.125: the one owner of the push and pull buttons (made first: everything below may ask it)
         self.card_version = None                           # the version on the chat's newest ZIP card (the page tells it), None when there is no card
+        self.auto_install_picked = None                    # Z 2.20.25.26: the Auto install tick of the question after Always (None = not asked)
+        self.commands_told = None                          # Z 2.20.25.36: the command words the page showed at the last finder change (told once per change)
+        self.unoffered_told = ''                           # Z 2.20.25.39: the newer ZIP cards without a PULL REQUEST the Log has told about (once per change)
+        self.own_told = False                              # Z 2.20.25.29: the last finder list had the ZIP Zygote sent as its newest card (told once)
+        self.lit_version = None                            # Z 2.20.25.25 (Luis): the ZIP version that lit Pull: held until it is pulled or cancelled; a later message that does not match never clears it
         self.hello_due = False                             # a new chatbot was connected: the hello is typed once its page has loaded
         self.new_project = False                           # Z 2.19.126.50: this chat is the start of a brand new project (a blank session): its introduction is the new-project one
         self.once_send = False                             # Z 2.19.108: This time only: Return is pressed for this one ZIP whatever Auto send says
@@ -1246,7 +1294,7 @@ class ChatbotPanel(TabColored):
         self.build_button.setToolTip(BUILD_MODE_TIP)
         self.send_button = QPushButton(SEND_ZIP_LABEL)
         self.send_button.setToolTip(SEND_ZIP_TIP)
-        self.send_button.setMinimumWidth(max(self.send_button.fontMetrics().horizontalAdvance(word) for word in (SEND_ZIP_LABEL, PUSH_REQUEST_LABEL, core.chatbot_texts()['flavor_ask_label'], core.chatbot_texts()['flavor_introduce_label'], core.chatbot_texts()['sign_in_first_label'], *self.buttons.stage_words())) + 32)      # Z 2.19.123.4: the longer word 'Push request' is never cramped (only the width, nothing else of the button moves)
+        self.send_button.setMinimumWidth(max(self.bold_width(self.send_button, word) for word in (SEND_ZIP_LABEL, PUSH_REQUEST_LABEL, core.chatbot_texts()['flavor_ask_label'], core.chatbot_texts()['flavor_introduce_label'], core.chatbot_texts()['sign_in_first_label'], *self.buttons.stage_words())) + 32)      # Z 2.19.123.4: the longer word 'Push request' is never cramped (only the width, nothing else of the button moves)
         self.word_hold = WordHold(self.send_button, self.buttons.stage_words())       # Z 2.19.126.5: the one display pause for the stage words on the push button
         self.update_button = QPushButton(UPDATE_CORE_LABEL)
         self.update_button.setToolTip(UPDATE_CORE_TIP)
@@ -1281,7 +1329,10 @@ class ChatbotPanel(TabColored):
         self.mic_muted_label = QLabel(core.chatbot_texts()['mic_muted_label'])      # Z 2.19.101: next to MUTED: it is safe to talk
         self.mic_muted_label.setStyleSheet(self.muted_label.styleSheet())
         self.mic_muted_label.hide()
+        self.build_hint = LitHint(self.build_button, BUILD_BUBBLE, blue=True)            # Z 2.20.25.29 (Luis): Build ZIP's words are its own short blue bubble, also while the button is grey
+        self.build_button.setToolTip('')
         self.pause_tip = LitHint(self.pause_button, PAUSE_TIP)
+        QApplication.instance().focusChanged.connect(self.focus_moved)          # Z 2.20.25.29 (Luis): the mute is read when this window gets the focus
         self.pause_button.setToolTip('')
         self.build_handoff_button = QPushButton(BUILD_HANDOFF_LABEL)          # Z 2.19.92: the helper's own buttons (a helper has no Get ZIP, Build ZIP or Update core)
         self.build_handoff_button.setToolTip(BUILD_HANDOFF_TIP)
@@ -1373,6 +1424,7 @@ class ChatbotPanel(TabColored):
         self.send_reason_told = None                          # the reason Send ZIP was last lit for (None: not looked at yet, so the first look is silent)
         self.core_toast = False                               # Z 2.19.126.48: the 'Please wait, loading core' toast of Push CORE is on the screen (it goes when `sending` becomes None)
         self.sending = None                                   # the ZIP Send ZIP is giving the page now (None: not sending)
+        self.send_splash = None                               # Z 2.20.25.29: the busy box of a send in progress
         self.journal_versions = core.chat_event_cards(self.project, self.helper, self.url)      # Z 2.19.124.4: what the chat's event log (a file of events, never of chat text) says this chat showed before: used only when the page shows no card
         self.events = []                                      # the events of this session, in memory (the same lines the log file holds)
         self.finder_state = {}                                 # Z 2.19.126.9: the last thing the page told (the finder's list is in self.finder)
@@ -1562,8 +1614,11 @@ class ChatbotPanel(TabColored):
         self.chatbot_list.blockSignals(True)
         self.chatbot_list.clear()
         for one in core.chatbot_lines(self.project, self.helper):
-            self.chatbot_list.addItem(core.chatbot_name(one['url']), one['url'])
+            self.chatbot_list.addItem(STAR_MARK + core.chatbot_name(one['url']), one['url'])          # Z 2.20.25.17 (Luis): the chatbots this project already has wear the star, as in the picker
         self.chatbot_list.setCurrentIndex(0 if self.chatbot_list.count() else -1)
+        for one in core.free_chatbots()[0]:                                   # and every chatbot the picker offers as a new chat follows (one click: no second window)
+            self.chatbot_list.addItem(one['name'], one['url'])
+            self.chatbot_list.setItemData(self.chatbot_list.count() - 1, True, NEW_CHAT_ROLE)
         self.chatbot_list.addItem(ADD_CHATBOT, '')
         self.chatbot_list.blockSignals(False)
 
@@ -1573,6 +1628,13 @@ class ChatbotPanel(TabColored):
         if not url:
             self.refresh_chatbot_list()
             self.select_chatbot()
+            return
+        if self.chatbot_list.itemData(index, NEW_CHAT_ROLE):          # Z 2.20.25.17 (Luis): a chatbot the project does not have yet: the picker's own Connect does it (its add question, its login pick-up), in one click
+            self.setup.fill()
+            if self.setup.choose_new(url):
+                self.setup.connect_pressed()
+            else:
+                self.select_chatbot()
             return
         if self.helper:                                    # Z 2.19.96: a helper keeps the choice in its own record; the project's primary is never written from here
             core.update_helper(self.project, self.helper, url=url)
@@ -1653,12 +1715,11 @@ class ChatbotPanel(TabColored):
     # ---- a helper's Pull: Reset and Cancel (Z 2.19.126.16) --------------------------------------------------------------
     def pull_menu(self, position):
         """Right-click on a helper's Pull: Reset... (every state: a way out that always asks the chat again) and Cancel this pull (while Pull is lit). The main chat's Pull has no menu."""
-        if not self.helper:
-            return
         texts = core.chatbot_texts()
         menu = QMenu(self)
-        menu.addAction(texts['pull_reset_menu'], self.pull_reset_pressed)
-        menu.addAction(texts['pull_cancel_menu'], self.pull_cancel_pressed).setEnabled(self.card_is_newer())
+        if self.helper:
+            menu.addAction(texts['pull_reset_menu'], self.pull_reset_pressed)
+        menu.addAction(texts['pull_cancel_menu'], self.pull_cancel_pressed).setEnabled(self.card_is_newer())      # Z 2.20.25.16 (Luis, serious): the MAIN chat's Pull has Cancel too (a ZIP the chatbot's server cannot give leaves Pull and Push stuck)
         menu.exec(self.get_button.mapToGlobal(position))
 
     def pull_reset_pressed(self):
@@ -1694,7 +1755,7 @@ class ChatbotPanel(TabColored):
     def pull_cancel_pressed(self):
         """Cancel on a lit Pull: the last way out. Nothing is sent to the chat; Pull goes grey, Push is on again, and the posting is passed over until a newer one arrives or Pull is pressed again."""
         texts = core.chatbot_texts()
-        name = core.helper_short_name(self.name_label.text())
+        name = core.helper_short_name(self.name_label.text()) if self.helper else self.name_label.text()
         self.pass_posting('cancel')
         self.buttons.show_pull()
         self.refresh_send_light()
@@ -1791,6 +1852,10 @@ class ChatbotPanel(TabColored):
 
     def pause_pressed(self):
         """Pause / Play: types the one word into the page's box and presses Enter (the chat itself stops or starts talking). The button flips only when the word was typed."""
+        other = HOLD.other(id(self))
+        if other:                                              # Z 2.20.25.29 (Luis): only the window that muted owns the mute: this press does nothing and says so
+            self.say(core.chatbot_texts()['mute_held_line'].format(name=other))
+            return
         if self.paused:
             self.sound_back()                                  # Z 2.19.97: Play ALWAYS gives the sound back (what Pause muted), whether or not the word can be typed
             self.mic_back()                                    # Z 2.19.101: and the microphone, even when the sound's restore failed
@@ -1811,8 +1876,12 @@ class ChatbotPanel(TabColored):
         self.write_clue('pause' if self.paused else 'play', ['found the message box', 'focused it', f'typed "{word}"', 'pressed Enter'])
         self.say(f'Paused: "{word}" was sent to the chat.' if self.paused else f'Playing: "{word}" was sent to the chat.')
         if self.paused:
+            HOLD.take(id(self), self.bubble_name())
             self.mute_for_pause()
             self.mute_mic_for_pause()
+        else:
+            HOLD.release(id(self))                                 # Z 2.20.25.29: Play gave the mute back: the next window may take it
+        self.show_muted()
 
     def mute_mic_for_pause(self):
         """Z 2.19.101: Pause also mutes the microphone (the chat must not hear who walked in). Its own try: a failure of the sound's mute never stops this one, and the reverse."""
@@ -1870,9 +1939,21 @@ class ChatbotPanel(TabColored):
             self.main.show_toast(texts['mic_unmuted_toast'])
 
     def show_muted(self):
-        """The MUTED and MIC MUTED words beside the button: each shown exactly while Pause has muted its device."""
-        self.muted_label.setVisible(bool(MUTER.we_muted))
+        """The MUTED and MIC MUTED words beside the button: each shown exactly while Pause has muted its device. Z 2.20.25.29: a window that is NOT the owner of the mute shows the same red words (the microphone IS muted)
+        and its Pause button is grey with a bubble naming the owner (state only: Play of the owner brings it back; no event but a press or a focus reads this)."""
+        other = HOLD.other(id(self))
+        self.muted_label.setVisible(bool(MUTER.we_muted) or bool(other and MUTER.we_muted))
         self.mic_muted_label.setVisible(bool(MIC_MUTER.we_muted))
+        self.pause_button.setEnabled(not other)
+        if other:
+            self.pause_tip.set_reason(core.chatbot_texts()['mute_held_tip'].format(name=other))
+        else:
+            self.show_pause()
+
+    def focus_moved(self, old, new):
+        """Z 2.20.25.29 (Luis): when this chat window gets the focus it reads the mute (an event, no timer): the red look and a grey Pause when another window holds it, the plain look when nobody does."""
+        if new is not None and (new is self or self.isAncestorOf(new)):
+            self.show_muted()
 
     def apply_look(self):
         """The tab's color pair (set once, in TabColored): a helper's bar takes it."""
@@ -2001,6 +2082,27 @@ class ChatbotPanel(TabColored):
     def push_zip(self, again):
         """The one path that sends the project to the chat (Introduce, Ask ZIP and Push ZIP are this): the last ZIP is used only when nothing in the project is newer than it; otherwise a fresh one is made first.
         Z 2.19.80: the line is typed, then the ZIP is put into the page's file input, and only when the page shows the ZIP does Enter get pressed (Auto send)."""
+        if getattr(self, 'push_working', False):
+            return                                            # Z 2.20.25.27 (Luis): a second press while the first is still making and giving its ZIP does nothing (a double press sent two ZIPs)
+        self.push_working = True
+        self.send_splash = busy_create.BusySplash(core.ui_texts()['sending_busy'])         # Z 2.20.25.29 (Luis): the "Working on your project" box stands for the WHOLE send (making the ZIP, typing, giving it to the page), not only the encoding; it closes when the page has the ZIP or the send ends
+        self.send_splash.show()
+        QApplication.processEvents()
+        try:
+            self.push_zip_work(again)
+        finally:
+            self.push_working = False
+            if self.sending is None:
+                self.close_send_splash()
+
+    def close_send_splash(self):
+        """The one place the send's busy box goes (the page has the ZIP, the send ended, or it never started)."""
+        splash = getattr(self, 'send_splash', None)
+        self.send_splash = None
+        if splash is not None:
+            splash.close()
+
+    def push_zip_work(self, again):
         path = core.last_zip(self.project)
         if path is None or core.zip_is_stale(self.project):
             path = self.main.make_zip_quiet()
@@ -2025,6 +2127,7 @@ class ChatbotPanel(TabColored):
         self.sending_path = path
         if path is None:
             self.end_core_toast()
+            self.close_send_splash()
 
     def show_core_toast(self):
         """Z 2.19.126.48 (pin 1655): 'Please wait, loading core' over the window the chat is in, held (no clock) until the send ends or is cancelled. Called at the press and again at every press while the send is not over: it only
@@ -2112,6 +2215,7 @@ class ChatbotPanel(TabColored):
             return False
         self.sending = path
         self.sent_path = path
+        self.incoming_after = (not core_only) and not self.helper          # Z 2.20.25.27: the main chat's project ZIP is followed by the incoming source bundle (when one waits)
         code = core.new_send_code()                           # Z 2.19.117: this send's code goes in the ZIP's name; the page's card for the returned ZIP is found by it (then the name confirms)
         core.set_sent_code(self.project, code, self.helper)
         self.sending_name = core.coded_name(path.name, code)
@@ -2720,7 +2824,10 @@ class ChatbotPanel(TabColored):
             self.show_zip_state()
             self.permission_changed.emit()
             if not self.helper:
+                self.auto_install_picked = None
                 core.set_auto_send_for(self.project, self.url, self.ask_auto_send())          # the company's tick takes the answer (Chatbot settings shows it)
+                if self.auto_install_picked is not None:                                       # Z 2.20.25.26 (Luis, a repeat): the same question holds the Auto install tick, so it is set with Always and Chatbot settings shows it
+                    core.set_chatbot_auto_install(self.project, self.auto_install_picked)
                 self.permission_changed.emit()
             return True
         self.say(texts['zip_send_cancelled'])
@@ -2739,18 +2846,13 @@ class ChatbotPanel(TabColored):
         return {once: 'once', always: 'always'}.get(box.clickedButton(), 'cancel')
 
     def ask_auto_send(self):
-        """After Always: the tick Auto send, ticked and marked recommended. True = on. Tests replace this."""
+        """After Always: ONE window with the ticks Auto send and Auto install, both ticked and marked recommended (Z 2.20.25.27: a custom window; the QMessageBox layout hack never drew the second tick).
+        True = Auto send on; the Auto install answer goes to auto_install_picked. Tests replace this."""
         texts = core.chatbot_texts()
-        box = QMessageBox(self)
-        box.setWindowTitle(texts['zip_auto_title'])
-        box.setText(texts['zip_auto_ask'].replace('{chatbot}', self.bubble_name()))
-        tick = QCheckBox(texts['zip_auto_label'])
-        tick.setChecked(True)
-        box.setCheckBox(tick)
-        box.setInformativeText(texts['zip_auto_footer'])
-        box.setStandardButtons(QMessageBox.Ok)
+        box = AutoSendDialog(texts['zip_auto_title'], texts['zip_auto_ask'].replace('{chatbot}', self.bubble_name()), texts['zip_auto_label'], texts['zip_auto_install_label'], texts['zip_auto_footer'], self)
         box.exec()
-        return tick.isChecked()
+        self.auto_install_picked = box.install
+        return box.send
 
     def find_chat(self):
         """Right-click > Ctrl+K: find chat: a real Ctrl+K press for the page (key down, key up), where the chatbot opens its own chat finder."""
@@ -2768,10 +2870,14 @@ class ChatbotPanel(TabColored):
             return                                            # Z 2.19.112: nothing is being sent (the send ended): the typed words are all there is to do
         self.attach_zip(self.sending)
 
+    def encoded(self, path):
+        """The file as base64 text for the page. Z 2.20.25.27 (Luis): a big ZIP took seconds on the window's thread and froze it; the reading and encoding run on the busy splash's one thread."""
+        return busy_create.run_busy(core.ui_texts()['sending_busy'], lambda: base64.b64encode(path.read_bytes()).decode('ascii'))
+
     def attach_zip(self, path):
         """Give the page the ZIP (base64 into the attach script), under `name` when given (the sent ZIP carries its code in the name, Z 2.19.117). The answer comes as attach_done."""
         kind = mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
-        script = ATTACH_SCRIPT.replace('__TYPE__', json.dumps(kind)).replace('__NAME__', json.dumps((self.sending_name if path == self.sending and self.sending_name else path.name))).replace('__DATA__', json.dumps(base64.b64encode(path.read_bytes()).decode('ascii')))
+        script = ATTACH_SCRIPT.replace('__TYPE__', json.dumps(kind)).replace('__NAME__', json.dumps((self.sending_name if path == self.sending and self.sending_name else path.name))).replace('__DATA__', json.dumps(self.encoded(path)))
         self.page.runJavaScript(script)
 
     def remove_log_leftovers(self):
@@ -2806,6 +2912,8 @@ class ChatbotPanel(TabColored):
                 path.unlink()
             except OSError as error:
                 self.say(f'ERROR: the temporary file {path.name} could not be deleted ({error}).')
+        if result.get('attached') and isinstance(path, Path) and path.name == Path(core.PREEXISTING_REL).name:
+            core.mark_incoming_sent(self.project)
         if result.get('attached') and not self.sending_line:
             self.say(f'{path.name} was attached to your chat.' + ('' if getattr(self, 'paste_enter', False) else ' Add your words and press Enter.'))
             if getattr(self, 'paste_enter', False):
@@ -2843,6 +2951,7 @@ class ChatbotPanel(TabColored):
         if self.sending_log is not None:
             self.log_attached(result)
             return
+        self.close_send_splash()                                           # Z 2.20.25.29: the page has answered: the busy box is over
         if self.sending is None:
             return                                                         # Z 2.19.126.69: the page answers once per ask; an answer nobody asked for (the picture or file it already gave) has nothing waiting for it
         self.zip_given = True
@@ -2868,6 +2977,13 @@ class ChatbotPanel(TabColored):
             self.say(f"The ZIP {self.sending.name} was given to the page and the Send ZIP line is in the chat's box: read it and press Enter.")
             self.sending = None
 
+    def send_incoming(self):
+        """Z 2.20.25.27 (Luis: two bundles, sent separately): after the project ZIP is sent, INCOMING_SOURCE.zip goes as its OWN attachment with one short line, once. It is marked sent when the page took it (log_attached)."""
+        if self.helper or not getattr(self, 'incoming_after', False) or not core.incoming_pending(self.project):
+            return
+        self.incoming_after = False
+        self.attach_file(core.clean_path(self.project) / core.PREEXISTING_REL, core.chatbot_texts()['incoming_line'], True)
+
     def attach_seen(self, result):
         """The page shows the ZIP's name: Enter is pressed now (Auto send), never before."""
         self.file_seen = True
@@ -2881,6 +2997,7 @@ class ChatbotPanel(TabColored):
         self.view.setFocus()
         self.press_enter()
         self.say('The Send ZIP line and the ZIP were sent to your chatbot.')
+        self.send_incoming()
 
     # ---- words typed into the page's box ----------------------------------------------------------------------------------
     def type_words(self, text, then, host='', wait=False):
@@ -3093,7 +3210,7 @@ class ChatbotPanel(TabColored):
                 return
         self.view.setFocus()
         self.page.runJavaScript(f'document.execCommand("insertText", false, {json.dumps(email)});')
-        self.say(f'Email pasted: {email}')
+        self.say('Email pasted')            # Z 2.20.25.23 (Luis): the Log names the action, never the address
 
     # ---- Paste and send / Paste clipboard (Z 2.19.89) ----------------------------------------------------------------------
     def paste_clipboard(self):
@@ -3291,13 +3408,9 @@ class ChatbotPanel(TabColored):
             self.fetch_arrived(path)
             return
         code = core.sent_code(self.project, self.helper)
-        plain = core.strip_code(name, code)
-        if plain != name and path.suffix.lower() == '.zip':           # Z 2.19.117: the ZIP that came back carries the code Zygote sent: it is wiped (only that code), the name is the plain one again
-            target = path.with_name(plain)
-            os.replace(path, target)
-            path, name = target, plain
-            core.set_sent_code(self.project, '', self.helper)
-            self.say(f'The code was taken out of the name: {name}')
+        if core.strip_code(name, code) != name and path.suffix.lower() == '.zip':           # Z 2.19.117: the ZIP that came back carries the code Zygote sent: the code is used up (the page stops reading it as "ours")
+            core.set_sent_code(self.project, '', self.helper)                              # Z 2.20.25.39 (Luis, the stamp rule): the NAME keeps the four letters (it used to be renamed without them); the kept copy in the zip folder carries them too
+            self.say(f'The code is used up; the ZIP keeps its stamp in the name: {name}')
         if core.is_handoff_name(name) and path.parent == core.handoffs_folder(self.project, self.helper):
             self.handoff_arrived(path)
             return
@@ -3593,7 +3706,11 @@ class ChatbotPanel(TabColored):
         """The finder's list changed (its one signal): the buttons and the records read the LIST, never the page. The card is NEWER than the project's version = Pull ZIP lights up; the same, older or none = dark.
         The comparison reads the project's version now. One line of the event log for every change, with the card count and the messages the page draws (so a zero is explained)."""
         state = dict(self.finder_state)
-        self.card_version = state.get('version')
+        own = bool(state.get('own'))                                             # the newest card carries the four letters Zygote put in the name of the ZIP it SENT
+        self.card_version = self.version_held(state.get('version'))              # Z 2.20.25.33 (Luis): the finder reads the version NUMBER and never the four letters. The letters in 29 to 32 kept Pull dark for every ZIP the chat named with them (root cause: the own gate of 29). The number alone decides, in the ONE compare (card_is_newer)
+        if own and own != self.own_told:
+            self.say(f'The newest ZIP on the page ({state.get("version")}) carries the four-letter stamp of this project. The stamp says it came from Zygote; the version number says whether it is newer: ' + ('it is newer than the project, so Pull lights.' if self.card_is_newer(raw=True) else 'it is not newer than the project, so Pull stays dark.'))
+        self.own_told = own
         self.page_cards = list(state.get('versions') or [])                      # Z 2.19.124.3: this project's ZIP cards on the page are evidence for the push gate
         if self.page_cards:
             self.journal_versions = list(self.page_cards)
@@ -3604,6 +3721,8 @@ class ChatbotPanel(TabColored):
         if self.page_cards and seen != self.event_told:                          # Z 2.19.124.4: the line a fresh open reads back (core.chat_card_history): only when cards were found or changed
             self.event_told = seen
             self.note_event('card_seen', newest=self.card_version, versions=','.join(self.page_cards), coded=int(bool(state.get('coded'))), chat=core.chat_event_key(self.page_address()), offset=at.get('offset'), height=at.get('height'), turn=at.get('turn'))
+        self.tell_commands(state.get('commands'))
+        self.tell_unoffered(state.get('unoffered'))
         self.reply_seen(state.get('reply'))
         if state.get('coded') and self.record_when_seen:                          # the ZIP we sent now shows in the conversation: it was SENT (not merely pasted): only now it is recorded
             self.record_when_seen = ''
@@ -3675,6 +3794,59 @@ class ChatbotPanel(TabColored):
         self.held_source = best[1]
         return best[0]
 
+    def tell_commands(self, commands):
+        """Z 2.20.25.36 (Luis): the command words of data/zygote_commands.json that the page shows, each with the file card of the SAME message (a ZIP card for PULL REQUEST, a handoff card for HANDOFF): one Log line per change.
+        A command with no card in its message is a MISS, said plainly (Z 2.20.25.39: that miss now also means Pull is not offered)."""
+        seen = [dict(one) for one in (commands or []) if isinstance(one, dict)]
+        key = json.dumps(seen, sort_keys=True)
+        if key == self.commands_told:
+            return
+        self.commands_told = key
+        for one in seen:
+            words, card = one.get('words'), one.get('card')
+            if one.get('kind') == 'handoff':
+                self.say(f'{words} is on the page with the file card "{card}" in the same message.' if card else f'{words} is on the page but no handoff file card was found in its message.')
+            elif card and one.get('coded'):
+                self.say(f'{words} is on the page with ZIP card {card}: the message Zygote sent (its own words).')
+            elif card:
+                self.say(f'{words} is on the page with ZIP card {card} in the same message.')
+            else:
+                self.say(f'{words} is on the page but no ZIP card was found in its message ({one.get("names", 0)} ZIP name(s) written there): the card was missed, or the page has not drawn it. Pull is not offered for it.')
+
+    def newer_unoffered(self, keys):
+        """The ZIP cards of the page that have no PULL REQUEST in their message AND are newer than what the project (or a helper's copy) holds, oldest first: the ones whose silence matters. Older cards (the chat's history) are not told."""
+        mine = self.held_version()
+        newer = {one for one in (keys or []) if core.version_key(one) is not None and mine is not None and core.version_key(one) > mine}
+        return sorted(newer, key=core.version_key)
+
+    def unoffered_words(self, keys):
+        if len(keys) == 1:
+            return f'ZIP card {keys[0]} is on the page but its message has no PULL REQUEST'
+        return f'ZIP cards {", ".join(keys)} are on the page but their messages have no PULL REQUEST'
+
+    def tell_unoffered(self, unoffered):
+        """Z 2.20.25.39 (Luis: Pull is decided by the command): a newer ZIP card whose message has no PULL REQUEST is never taken, and the Log says why, once per change."""
+        newer = self.newer_unoffered(unoffered)
+        key = ','.join(newer)
+        if key == self.unoffered_told:
+            return
+        self.unoffered_told = key
+        if newer:
+            self.say(self.unoffered_words(newer) + ': it is not offered, so Pull stays as it is. Ask the chat to write PULL REQUEST in capital letters in the message that delivers the ZIP.')
+
+    def version_held(self, seen):
+        """Z 2.20.25.25 (Luis: a handoff after Z 2.20.25.24 put Pull out): once Pull lit for a ZIP it HOLDS that ZIP. A newest card that is not newer than the project (a handoff, no version) never clears it. Only a pull (the
+        project then holds that version), a Cancel or a Reset (pass_posting) ends it; a newer matching ZIP replaces it. Returns the version the Pull light reads."""
+        mine = self.held_version()
+        newer = core.version_key(seen) is not None and mine is not None and core.version_key(seen) > mine
+        if newer:
+            self.lit_version = seen
+            return seen
+        if self.lit_version is not None and mine is not None and core.version_key(self.lit_version) is not None and core.version_key(self.lit_version) > mine:
+            return self.lit_version
+        self.lit_version = None
+        return seen
+
     def card_is_newer(self, raw=False):
         """The ONE compare behind the Pull light: the newest card beats what the project (and a helper's branch copy) holds, and it is not the posting a Reset or a Cancel passed over (Z 2.19.126.16).
         raw=True ignores that pass (the push dialog asks whether a cancelled pull left something unpulled)."""
@@ -3715,6 +3887,7 @@ class ChatbotPanel(TabColored):
         """Reset and Cancel mark the posting that turned Pull yellow as passed (memory only: it is gone with the session). No card = nothing to mark."""
         now = self.posting_now()
         self.passed = dict(now, kind=kind) if now['version'] else None
+        self.lit_version = None                                  # Z 2.20.25.25: a Cancel or a Reset ends the hold: Pull waits for the next ZIP
 
     def show_card_state(self, say=False):
         self.buttons.show_pull(say)
@@ -3723,11 +3896,13 @@ class ChatbotPanel(TabColored):
         """The card's download button was drawn late (after the mouse-over Zygote sent) and has been pressed."""
         self.say(f'Pressed the Download button of the ZIP card ({(result or {}).get("words", "")}).')
 
-    @staticmethod
-    def zip_name(version):
-        """The ZIP card's version as the ZIP is named (Z_2.19.90); text that already starts with Z_ stays."""
+    def zip_name(self, version):
+        """The ZIP card's version as the ZIP is named: a bare number (2.0.331) gets the name this project's own VERSION.txt puts in front of its numbers (Z 2.20.25.37, Luis, DOCTRINE: no name or prefix is ever written in code); text that already carries a name stays; '?' stays."""
         text = str(version or '?')
-        return text if text.startswith('Z_') or text == '?' else 'Z_' + text
+        if text == '?' or core.card_name_of(text):
+            return text
+        name = core.card_name_of(core.read_version(self.project))
+        return f'{name}_{text}' if name else text
 
     def set_get_ready(self, ready):
         self.buttons.set_pull(ready)
@@ -3761,11 +3936,23 @@ class ChatbotPanel(TabColored):
         if not automatic and not self.auto_install_on() and not self.install_agreed():
             self.say('Install cancelled: the ZIP stays waiting.')
             return
+        if automatic and self.main.drag_in_progress():          # Z 2.20.25.28 (Luis, SERIOUS): Auto install never takes a ZIP while a mouse button is held (his own drag of the same file met it and everything froze): the ZIP stays waiting, Pull lit
+            self.say(core.chatbot_texts()['auto_install_waits'])
+            return
+        zip_name = path.name
         self.main.guarded(lambda: self.main.install_downloaded(path, automatic))
         if not path.is_file():                                   # taken in: the file was used up
             self.waiting = None
+            self.tell_pull_received(zip_name)                    # Z 2.20.25.23 (Luis): the chat is told, so it stops asking for a pull that is done
         self.pulled_ok = not path.is_file()                      # Z 2.19.126.27: the pull took the ZIP in: the card stays outlined in green until a newer card comes
         self.show_card_state()                                   # the project's version may be another now: the light and the outline follow
+
+    @staticmethod
+    def bold_width(button, word):
+        """Z 2.20.25.15 (Luis, 'Sign in firs'): the width of a word in the button's font made bold (the lit button's words are bold, so the plain font measured them too narrow)."""
+        font = button.font()
+        font.setBold(True)
+        return QFontMetrics(font).horizontalAdvance(word)
 
     def auto_install_on(self):
         """Auto install belongs to the main chat only: a helper's ZIP is never installed without the question. Z 2.19.126.20: it is the stored answer of THIS project (the tick of the primary in the Chatbot settings), so VFlow can have it."""
@@ -3795,7 +3982,7 @@ class ChatbotPanel(TabColored):
         box.setWindowTitle(texts['zip_get_title'])
         box.setText(texts['zip_get_ask'].replace('{chatbot}', core.chatbot_name(self.url)).replace('{name}', self.waiting.name if self.waiting else ''))
         once = box.addButton(texts['zip_get_once'], QMessageBox.AcceptRole)
-        always = box.addButton(texts['zip_get_always'], QMessageBox.AcceptRole) if self.project == core.ZYGOTE_ROOT else None      # Z 2.19.124.3: 'Always' only where Auto install exists
+        always = box.addButton(texts['zip_get_always'], QMessageBox.AcceptRole) if not self.helper else None      # Z 2.20.25.15 (Luis): 'Always install' is in the question of every project's primary chat (Auto install is the primary's tick, in the Zygote menu and the Chatbot settings); a helper never installs
         keep = box.addButton(texts['zip_get_keep'], QMessageBox.RejectRole)
         box.addButton(texts['zip_get_cancel'], QMessageBox.RejectRole)
         box.exec()
@@ -3831,6 +4018,9 @@ class ChatbotPanel(TabColored):
                            + ('' if answer else ', the page gave no answer at all'))                 # the facts, for the Zygote log: a page that cannot be seen or drawn finds no control
         if not found.get('found'):
             self.say(GET_NO_CARD)
+            silent = self.newer_unoffered(found.get('unoffered'))
+            if silent:
+                self.say(self.unoffered_words(silent) + ': it is not offered. Ask the chat to write PULL REQUEST in capital letters in the message that delivers the ZIP.')       # Z 2.20.25.39 (Luis): a press that finds nothing says WHY when the cause is the missing command
             self.log_line.emit(f'Pull ZIP: {self.finder.describe()}')          # Z 2.19.126.9: said before the chat is asked anything
             self.pull_nothing()
             return
@@ -3849,6 +4039,25 @@ class ChatbotPanel(TabColored):
         is never fetched by a press that did not mean to). A helper's download is only kept as its branch copy; a project's ZIP still asks before it is installed (install_agreed)."""
         return self.auto_install_on() or bool(self.helper) or self.project != core.ZYGOTE_ROOT
 
+    def tell_pull_received(self, zip_name):
+        """Z 2.20.25.23 (Luis: the chat keeps saying "make sure you pull it" after the pull): after a pull that landed, ONE fixed sentence naming the ZIP is typed into the chat and sent; the chat needs no answer. The one
+        path: pull_zip, by hand or by Auto install. A chat that cannot be told (signed out, no box, not a conversation, the box busy) is said in the Log: never silent, never retried by a timer."""
+        words = core.chatbot_texts()['pull_received_line'].format(name=zip_name)
+        if self.page_signed_out or not core.is_chat_address(self.page_address()):
+            self.say(core.chatbot_texts()['pull_received_no_box'].format(why='the page is not a signed-in conversation'))
+            return
+        self.log_line.emit(f'Pull received, telling the chat: {words}')
+        self.type_words(words, self.pull_received_typed)
+
+    def pull_received_typed(self, typed):
+        """The sentence is in the box: Enter sends it. Not typed = it is said, nothing is sent."""
+        if not typed:
+            self.say(core.chatbot_texts()['pull_received_no_box'].format(why=self.typing_why or 'no chat box to type in'))
+            return
+        self.view.setFocus()
+        self.press_enter()
+        self.note_event('pull_received')
+
     def pull_nothing(self):
         """Z 2.19.124.1: a press by the person on a grey Pull ZIP: the toast says what happens, and the chat is asked whether a ZIP is ready (one short line, typed and sent). A press the rebase made
         itself, a page that is not a conversation, a signed-out page, a box still busy or a question already being typed ask nothing."""
@@ -3863,8 +4072,9 @@ class ChatbotPanel(TabColored):
         if self.find_automatic or self.asking or self.waiting_for_box or self.page_signed_out or not core.is_chat_address(self.page_address()):
             return
         self.asking = True
-        self.log_line.emit(f'Pull ZIP asks the chat: {texts["pull_ask_line"]}')
-        self.type_words(texts['pull_ask_line'], self.pull_ask_typed)
+        ask = texts['pull_ask_line'].format(version=core.read_version(self.project) or 'no version')          # Z 2.20.25.29 (Luis): the asking Zygote always names its own version; the chat answers only with a higher one
+        self.log_line.emit(f'Pull ZIP asks the chat: {ask}')
+        self.type_words(ask, self.pull_ask_typed)
 
     def pull_ask_typed(self, typed):
         """The question is in the box: Enter sends it. Not typed = nothing is sent, and it is said."""
@@ -3964,7 +4174,6 @@ class ChatbotPanel(TabColored):
             self.buttons.page_moved('loaded')
             self.page.runJavaScript(FOLLOW_SCRIPT)
             self.page.runJavaScript(cards_script(core.read_version(self.project), self.project))
-            self.page.runJavaScript(handoff_script())
             self.page.runJavaScript(FOLLOW_SET_SCRIPT.replace('__ON__', 'true' if core.chatbot_follow(self.project) else 'false'))
             self.page.runJavaScript(GO_TOP_SCRIPT)                # Z 2.19.126.83 (experiment, Luis): every page load starts at the top
             if self.hello_due:
@@ -3990,6 +4199,7 @@ class ChatbotPanel(TabColored):
     def shutdown(self, person_closed):
         if self.shut:
             return
+        HOLD.release(id(self))                                 # Z 2.20.25.29: a closed window never keeps the mute
         self.shut = True
         self.fetch_end('The chat page was closed.', True)
         self.end_core_toast()                               # Z 2.19.126.48: a closed panel never leaves the toast behind
