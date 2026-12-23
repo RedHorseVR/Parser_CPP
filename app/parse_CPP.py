@@ -38,7 +38,9 @@ COMBINE = "--combine"
 NO_COMBINE = "--no-combine"
 NO_COMBINE_ALSO = "--nocombine"  #   the same flag spelled without the hyphen (Luis, 0.0.6)
 VERSION = "--version"
-VERSION_FILE = os.path.join(Needs.ROOT, ".zygote", "VERSION.txt")
+VERSION_FILE = os.path.join(Needs.ROOT, ".zygote", "VERSION.txt")  #   line one the version, line two the project name
+CORE_VERSION_FILE = os.path.join(Needs.ROOT, ".zygote", "core", "VERSION.txt")  #   line one the Zygote IDE version that built it
+ABSENT = "?"  #   a line that cannot be read says so: nothing is guessed
 HELP = """parse_CPP: a C or C++ file (.c .cpp .h .ino) in, a flow code file (.vfc) out, and a check that the flow file says the same thing.
 
     python app\\parse_CPP.py <file.cpp>           parse, print, stop
@@ -255,15 +257,28 @@ def run(path, combine=Combine.DEFAULT, chooser=None):
     return PARSED_LINE % (written, flow_path)
 
 
-def say_version():
-    """The version, from the one place a release number lives; stops loudly when it cannot be read."""
+def first_line(path, number=0):
+    """Line `number` (from 0) of a small text file, stripped; ABSENT when the file or the line is not there."""
     try:
-        with open(VERSION_FILE, "r", encoding="utf-8") as handle:
-            print(handle.readline().strip())
-    except OSError as problem:
-        print("parse_CPP: the version cannot be read: %s" % problem)
-        return 1
+        with open(path, "r", encoding="utf-8") as handle:
+            lines = handle.readlines()
+    except OSError:
+        return ABSENT
+    return lines[number].strip() if number < len(lines) and lines[number].strip() else ABSENT
+
+
+def say_version():
+    """Three lines, then exit 0: the project name, the version, the Zygote IDE version. Each is read from the project's own files; a line that is not there prints ?."""
+    print(first_line(VERSION_FILE, 1))
+    print(first_line(VERSION_FILE, 0))
+    print(first_line(CORE_VERSION_FILE, 0))
     return 0
+
+
+def version_alone(args):
+    """--version stands alone: with a file or another switch it is one line and exit code 2."""
+    print("--version stands alone, it cannot be used with: %s" % " ".join(word for word in args if word != VERSION))
+    return 2
 
 
 def read_arguments(args):
@@ -345,6 +360,8 @@ def main(argv):
     args = argv[1:]
     if args == [VERSION]:
         return say_version()
+    if VERSION in args:
+        return version_alone(args)
     found = read_arguments(args)
     if found is None:
         return no_input(args)

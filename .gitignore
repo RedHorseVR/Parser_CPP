@@ -37,3 +37,19 @@ __pycache__/
 
 # The launcher icon Setup makes holds this computer's paths: never committed or shipped.
 *_zide
+/app/OS_launcher/
+
+# >>> ZYGOTE STAMP (rewritten at every core update: do not edit between these two lines)
+# From the installed Zygote, the same in every project: Setup and the core update make it again on each computer.
+/.zygote/core/
+/.zygote/core_zips/
+/.zygote/chatbots/chatbot_*
+/.zygote/staged/
+/.zygote/zip/
+/.zygote/bin/
+/.zygote/BUILD.txt
+/.zygote/INTERFACES.txt
+/.zygote/COMMANDS.csv
+/.zygote/stems/
+/app_tree/env/
+# <<< ZYGOTE STAMP

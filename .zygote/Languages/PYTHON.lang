@@ -15,3 +15,6 @@
 [DEBUG]
 
 [TOOLS]
+
+[REQUIREMENTS]
+	python >= 3.10

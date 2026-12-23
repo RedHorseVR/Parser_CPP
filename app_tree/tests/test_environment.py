@@ -99,11 +99,12 @@ class ProjectEnvTests(unittest.TestCase):
         with mock.patch("ProjectEnv.shutil.which", return_value=None):
             self.assertIsNone(ProjectEnv.base_command((3, 11), (3, 10)))
 
-    def test_nothing_missing_and_no_environment_goes_on_as_it_is_without_asking(self):
-        asker = ScriptedAsker([])
+    def test_nothing_missing_and_no_environment_still_asks_to_build_one(self):
+        """0.1.3: VFlow's link needs app_tree/env to exist, so the first run asks even when every need is met."""
+        asker = ScriptedAsker([False])
         with mock.patch("ProjectEnv.interpreter", return_value=None), mock.patch("ProjectEnv.inside", return_value=False):
             self.assertIsNone(ProjectEnv.route(["a.cpp"], EnvDeclaration([]), asker))
-        self.assertEqual(asker.asked, [])
+        self.assertEqual(len(asker.asked), 1)  #   asked once; NO leaves the run as it is
 
     def test_no_to_the_question_builds_nothing_and_goes_on_as_it_is(self):
         asker = ScriptedAsker([False])

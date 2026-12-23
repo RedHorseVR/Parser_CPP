@@ -79,8 +79,9 @@ set();//   Export  Date: 06:53:33 PM - 24:Apr:2025;
 ;    _ascii.c   #   .
 ; notepad.exe
 ;INSECTA EMBEDDED ALTSESSION INFORMATION
-; 30 110 1536 864 1 110   378   72    C++.key  0
+; 90 20 2048 1080 1 110 378 72 C++.key 0
 ;INSECTA EMBEDDED VIEW INFORMATION
+; colours language
 ; comments 1
 ; codetab Code tree
 ; codeorder Code tree|Flow code|Objects

@@ -1,0 +1,12 @@
+File types of this project (Windows)
+
+setup.bat runs project_setup.py. It reads the file types from Project settings > Assets > File extensions (for example .abc;.txt) and makes those files show the project's file icon and open with the project.
+With no file extensions in Project settings this part is left out and nothing in the registry is touched.
+
+Windows keeps one choice as your own, so the setup cannot make it for you. Once, on this computer:
+1. Right-click a file of the type. If you do not see Open with, choose Show more options first.
+2. Choose Open with, then Choose another app.
+3. Pick the project in the list.
+4. Tick "Always use this app to open these files", then press OK.
+
+If the icons look wrong afterwards, sign out of Windows and in again.

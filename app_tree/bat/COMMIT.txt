@@ -1,3 +1,4 @@
+- PARSER_CPP_0.0.10: stem harness 0.1.3 (env built on first run even when nothing is missing; --version prints three lines; VERSION.txt has two lines; app_tree/user/README.md restored); core Z_2.20.25.78.
 - PARSER_CPP_0.0.9: language.json moves to app_tree/language/CPP/ (FOLDER in Language.py); app_tree/user/README.md; deploy requirements line set; tests for the folder and for comment-only lines; core Z_2.20.7.
 - PARSER_CPP_0.0.8: the project environment lives in app_tree/env (built from app_tree/requirements.txt, beside it), Copy button on the build window; language.json names the language; extension window (Continue or Cancel) for a file whose extension is not listed; --combine all and --no-combine with kinds; core Z_2.19.126.97.
 - PARSER_CPP_0.0.7: the `clang` info line no longer reads like a failure on a good parse (it says the lines cannot be typed without the headers, not an error, the round trip checks the result); carries core Z_2.19.126.59.

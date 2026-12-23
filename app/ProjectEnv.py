@@ -1,5 +1,5 @@
 """ProjectEnv - the project's own Python environment: the folder `app_tree/env`, built from `app_tree/requirements.txt` (0.0.17: moved off the surface of the project; 0.0.19: the requirements file sits ABOVE the folder env, because Zygote treats app_tree/env as sacred and never carries its contents in a pull or a ZIP).
-Nothing else on the computer is touched: the machine's Python only makes the folder, and everything is installed inside it. Once `app_tree/env` exists every run starts again with its Python (ONE process, which waits for the run and hands back its exit code). When `app_tree/env` does not exist and a need is missing, one typed YES builds it (two processes, once: venv, then pip) and the run goes on inside it. NO, or no Python new enough on the computer, and the older path (Install.py) goes on as before.
+Nothing else on the computer is touched: the machine's Python only makes the folder, and everything is installed inside it. Once `app_tree/env` exists every run starts again with its Python (ONE process, which waits for the run and hands back its exit code). When `app_tree/env` does not exist, one button press or one typed YES builds it on the first run (two processes, once: venv, then pip), whether or not a need is missing (0.1.3: VFlow's link needs the folder to EXIST before it starts anything, and a project whose needs are all met would otherwise never get one). An empty requirements file builds an environment with nothing in it. NO, or no Python new enough on the computer, and the older path (Install.py) goes on as before.
 Nothing is fetched from the internet here except the packages in requirements.txt; the Python itself is never downloaded."""
 
 import os
@@ -83,8 +83,6 @@ def route(arguments, declaration, asker, screen=None):
         return None
     if interpreter() is not None:
         return child(arguments)
-    if not declaration.missing():
-        return None
     oldest = wanted(declaration)
     base = base_command(oldest)
     if base is None:
@@ -95,7 +93,7 @@ def route(arguments, declaration, asker, screen=None):
     steps = commands(base)
     outcome = screen.ask_and_build(base, steps) if screen is not None else None
     if outcome is None:
-        if not asker.ask("This project has no environment of its own, and something it needs is missing. Build one now in the folder app_tree/env (%s -m venv, then pip install -r app_tree/requirements.txt)? Yes or no?" % " ".join(base)):
+        if not asker.ask("This project has no environment of its own. Build one now in the folder app_tree/env (%s -m venv, then pip install -r app_tree/requirements.txt)? Yes or no?" % " ".join(base)):
             return None
         outcome = "built" if build(steps) else "failed"
     if outcome == "declined":

@@ -5,6 +5,8 @@
 3. START_HERE.md and .gitignore are put at the top when they are in app_tree\\OS_setup and not yet at the top. (Setup is the one place files are moved.)
 4. The command `zygote` is put on the user's PATH (app\\pathsetup.py), so any terminal, anywhere, starts this Zygote with: zygote
 4b. The tunnel program of the MCP button (cloudflared) is fetched once into the bin folder (app\\tunnelfetch.py), unless it is already there or on the PATH.
+4c. Z 2.20.25.83 (Luis): the PROJECT's own environment, app_tree\\env, is built from app_tree\\requirements.txt (app\\projectenv.py; only when it is missing or the requirements changed; at most two child processes).
+4d. Z 2.20.25.83 (Luis): the project's OS launcher is written (app\\OS_launcher\\<system>\\<project name>.bat; app\\functional\\os_launcher.py); every Save in Project settings writes it again.
 5. A Zygote window (app\\welcome.py) says what was done and what is new, has a README button, and closing it starts the IDE. The user never sees Setup.bat again.
    When this Zygote is already open (app\\openwindows.py: the window titles on Windows, the running programs on Linux) the window says Zygote appears healthy, and
    closing it starts nothing; a button starts another one for the user who wants two.
@@ -23,9 +25,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'app'))
 
 import bootstrap
-from functional import core
+from functional import core, os_launcher
 import openwindows
 import pathsetup
+import projectenv
+import win_repair
 import tunnelfetch
 import welcome
 
@@ -79,7 +83,7 @@ class Setup:
             raise SetupError(str(error)) from error
 
     def put_variables(self):
-        """Z 2.20.17 (Luis): the two variables every project shortcut names (ZYGOTE_LOCATION, ZYGOTE_PYTHON), written in this process: the press of Setup is the authorization."""
+        """Z 2.20.17 (Luis): the variables every project shortcut and setup rocket name (ZYGOTE_LOCATION, ZYGOTE_PYTHON, ZYGOTE_PYTHONW), written in this process: the press of Setup is the authorization."""
         try:
             self.lines.append(pathsetup.set_variables(self.root))
         except RuntimeError as error:
@@ -107,9 +111,68 @@ class Setup:
         except RuntimeError as error:
             self.lines.append(str(error))
 
+    def build_project_env(self, window=None):
+        """Z 2.20.25.83 (Luis): app_tree/env is built from app_tree/requirements.txt (the press of Setup is the authorization). Nothing to build from, or already current: said in a line. A failure is said loudly (the
+        line, the log and a message window) and Setup goes on: the shortcut and the command are not held back by a project's requirements. `window(build)` shows the build (a test gives a stand-in)."""
+        one = projectenv.ProjectEnv(self.root)
+        if not one.has_requirements():
+            self.lines.append(f'There is no {projectenv.REQUIREMENTS_REL}: no project environment to build.')
+            return False
+        reason = one.stale_reason()
+        if reason is None:
+            self.lines.append('The project environment is up to date.')
+            return True
+        build = projectenv.ProjectEnvBuild(one)
+        try:
+            if window is not None:
+                window(build)
+            else:
+                self.show_build(build)
+        except Exception as error:                     # the build's own error (already shown in a window) or a window that could not open: said, then Setup goes on
+            self.lines.append(f'The project environment was NOT built: {error}')
+            write_log(f'project environment not built: {error}')
+            return False
+        self.lines.append(f'The project environment is built ({reason[:-1] if reason.endswith(".") else reason}).')
+        return True
+
+    @staticmethod
+    def show_build(build):
+        """The same small window as Zygote's own environment build (bootstrap.StatusWindow); with no window system the build runs here and its error is raised."""
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            build.run()
+            if build.error is not None:
+                raise build.error
+            return
+        bootstrap.StatusWindow(build).show()
+
+    def write_launcher(self):
+        """Z 2.20.25.83 (Luis): the launcher of this system, from the Runtime settings. A launcher that cannot be written (no entry point yet, another language, Linux or Mac) is said in a line; Setup goes on."""
+        try:
+            self.lines.append(os_launcher.write_launchers(self.root))
+        except core.ZygoteError as error:
+            self.lines.append(f'The launcher was not written: {error}')
+
+    def repair_paths(self):
+        """Z 2.20.25.44 (Luis): the Windows repair scan before anything is built: a dead environment (a Python that is not here, the Store alias, a stray quote) is removed so the next step builds it again, and
+        absolute paths in the launchers are named. Every finding is a line. Setup (the person's press) is the authorization; it never runs by itself."""
+        self.lines.extend(win_repair.repair(self.root))
+
     def goodbye(self):
         self.lines.append('Type  zygote  in a new terminal, or double-click Launch Zygote.exe in a project.')
         self.lines.append('To move Zygote: move the folder, then start Zygote once from its new place.')
+
+    def open_folder(self, opener=None):
+        """Z 2.20.25.15 (Luis, 2026-12-14, authorized for this case: part of Setup): when every step worked, the folder of this project is opened in the file manager, so the new launch icon is there to copy to
+        the desktop. ONE open call, made only after Setup ran without an error (a failed Setup opens nothing). A folder that cannot be opened is said in the lines; Setup is done anyway."""
+        try:
+            (opener or core.open_path)(self.root)
+        except core.ZygoteError as error:
+            self.lines.append(f'The folder was not opened: {error}')
+            return False
+        self.lines.append('The project folder is open: the launch icon is in it.')
+        return True
 
     def look_for_open_zygote(self, check=None):
         """True when this Zygote is already open, so no second one is started. A check that cannot be made says so and counts as not open."""
@@ -121,6 +184,7 @@ class Setup:
 
     def run(self):
         self.check_python()
+        self.repair_paths()
         bootstrap.main()
         self.lines.append('The Python environment is ready.')
         self.check_window_library()
@@ -129,6 +193,8 @@ class Setup:
         self.put_variables()
         self.stamp_shortcuts()
         self.fetch_tunnel_program()
+        self.build_project_env()
+        self.write_launcher()
         self.goodbye()
         return self.lines
 
@@ -160,13 +226,14 @@ def hand_to_env(argv):
     return subprocess.call(command, cwd=str(ROOT))
 
 
-def write_log(error):
-    """A failure leaves a line in .zygote/logs/setup.log, because a windowless run has no console to read it from."""
+def write_log(text, prefix='Setup stopped: '):
+    """A line (or lines) in .zygote/logs/setup.log, because a windowless run has no console to read it from. Z 2.20.25.44: every step goes here, not only a failure."""
     try:
         folder = ROOT / '.zygote' / 'logs'
         folder.mkdir(parents=True, exist_ok=True)
         with open(folder / 'setup.log', 'a', encoding='utf-8') as handle:
-            handle.write(f'{datetime.datetime.now().isoformat(timespec="seconds")} Setup stopped: {error}\n')
+            for line in str(text).splitlines() or ['']:
+                handle.write(f'{datetime.datetime.now().isoformat(timespec="seconds")} {prefix}{line}\n')
     except OSError:
         pass                                                   # the words are still on the console and in the message
 
@@ -197,9 +264,14 @@ def main(argv=None):
         setup = Setup()
         if not setup.in_env():
             setup.check_python()
+            setup.repair_paths()
+            write_log('\n'.join(setup.lines), 'Setup (first part, the computer\'s Python): ')
             bootstrap.main()
+            write_log(f'handing over to the environment ({bootstrap.env_python()})', 'Setup: ')
             return hand_to_env(argv)
         lines = setup.run()
+        write_log('\n'.join(lines), 'Setup finished: ')              # Z 2.20.25.44: every step is in the log, not only a failure
+        setup.open_folder()                         # only here: every step worked
         running = setup.look_for_open_zygote()
     except Exception as error:                      # the top of the program: every failure is said, never silent
         say_failure(error)

@@ -437,7 +437,14 @@ class SourceChecksTests(unittest.TestCase):
 
     def test_the_version_file_names_this_build(self):
         with open(os.path.join(ROOT, ".zygote", "VERSION.txt"), encoding="utf-8") as handle:
-            self.assertEqual(handle.readline().strip(), "PARSER_CPP_0.0.9")
+            self.assertEqual(handle.readline().strip(), "PARSER_CPP_0.0.10")
+
+    def test_the_version_file_has_two_lines_version_then_project_name(self):
+        """0.0.10: Zygote reads line two before applying a ZIP; it must be the project's full name."""
+        with open(os.path.join(ROOT, ".zygote", "VERSION.txt"), encoding="utf-8") as handle:
+            lines = [line.strip() for line in handle.readlines()]
+        self.assertGreaterEqual(len(lines), 2)
+        self.assertEqual(lines[1], "Parser_Cpp")
 
     def test_the_flow_file_key_is_cpp(self):
         self.assertEqual(FlowFile.KEY, "C++.key")
@@ -682,12 +689,33 @@ class MainRouteTests(unittest.TestCase):
         with open(self.path, "w") as handle:
             handle.write("int f(int a) {\n    return a;\n}\n")
 
-    def test_version_prints_the_version_file_first_line_and_parses_nothing(self):
+    def test_version_prints_three_lines_project_name_version_core_version(self):
+        """0.0.10: --version prints the project name (line two of VERSION.txt), the version (line one), and the Zygote IDE core version (line one of .zygote/core/VERSION.txt)."""
         code, out = printed(parse_CPP.main, ["p", "--version"])
         with open(os.path.join(ROOT, ".zygote", "VERSION.txt"), encoding="utf-8") as handle:
-            first = handle.readline().strip()
+            own = [line.strip() for line in handle.readlines()]
+        try:
+            with open(os.path.join(ROOT, ".zygote", "core", "VERSION.txt"), encoding="utf-8") as handle:
+                core = handle.readline().strip()
+        except OSError:
+            core = "?"
+        lines = out.strip().splitlines()
         self.assertEqual(code, 0)
-        self.assertEqual(out.strip(), first)
+        self.assertEqual(lines, [own[1], own[0], core])
+
+    def test_version_with_another_argument_is_one_line_and_exit_2(self):
+        """0.0.10: --version stands alone."""
+        code, out = printed(parse_CPP.main, ["p", "x.cpp", "--version"])
+        self.assertEqual(code, 2)
+        self.assertEqual(len(out.strip().splitlines()), 1)
+        self.assertIn("--version stands alone", out)
+
+    def test_version_runs_before_project_env_is_looked_at(self):
+        """0.0.10: --version returns before ProjectEnv.route is called, so the switch works from the machine's Python too."""
+        with mock.patch.object(parse_CPP.ProjectEnv, "route") as route:
+            code, _ = printed(parse_CPP.main, ["p", "--version"])
+        self.assertEqual(code, 0)
+        route.assert_not_called()
 
     def test_a_file_name_goes_to_the_command_line_without_open(self):
         with mock.patch.object(parse_CPP, "command_line", return_value=0) as line:
@@ -714,7 +742,7 @@ class MainRouteTests(unittest.TestCase):
                 line.assert_called_once_with("x.py", True, Combine.DEFAULT, screen=mock.ANY, chooser=mock.ANY)
 
     def test_no_input_says_so_shows_the_format_and_help_and_waits_for_enter(self):
-        for argv in (["p"], ["p", "--open"], ["p", "--no-panel", "x.py"], ["p", "a", "b"], ["p", "--open", "--open", "x.py"], ["p", "--version", "x.py"], ["p", "x.py", "--combine", "--combine"], ["p", "--combine", "set"]):
+        for argv in (["p"], ["p", "--open"], ["p", "--no-panel", "x.py"], ["p", "a", "b"], ["p", "--open", "--open", "x.py"], ["p", "x.py", "--combine", "--combine"], ["p", "--combine", "set"]):  #   0.0.10: --version with another argument is caught first and has its own test
             with self.subTest(argv):
                 with mock.patch("builtins.input", return_value="") as reader:
                     code, out = printed(parse_CPP.main, argv)

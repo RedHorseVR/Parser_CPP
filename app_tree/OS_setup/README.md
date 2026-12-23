@@ -25,7 +25,9 @@ works the same on every system lands here; anything that belongs to one system l
 
 ## Launching a project (Z 2.20.12)
 Every project carries `Launch_Project.py` at its root (blue: never thrown away; Zygote adds it where it is missing and never replaces one that is there) and a tiny launcher for each system in this folder:
-`Win11/Project_Launch.bat`, `MacOS/Project_Launch.command`, `Linux/Project_Launch.sh`. The launchers are dumb: they run `zygote --project <folder> --open` and stop on an error.
+`Win11/Project_Launch.bat`, `MacOS/Project_Launch.command`, `Linux/Project_Launch.sh`. The launchers are dumb: they run Zygote on the project and stop on an error. Z 2.20.25.50: the Windows one takes no inputs (it works out the project from its own folder and Zygote from the variables, and echoes them); the Linux and macOS ones still take the Zygote command and the project (not changed yet, untested).
 Python (3.8 or newer; the standard library is all it uses) must be installed. Run `python Launch_Project.py` (Windows) or `python3 Launch_Project.py` (Linux, macOS); on Linux or macOS a double-click may open an editor instead
 of running the file (UNTESTED). The file finds the `zygote` command (put on the PATH by Zygote's Setup) or the one named with `--zygote <path>`, starts the launcher for this system (the one process of a launch) and opens
 THIS folder only. When Zygote is not found a message says so and where to get it.
+
+Z_2.20.25.51: Revert_Last_Good.py (stand-alone, stdlib only, started only by the Revert button of the error window; takes the newest ZIP of another version from the zip folder, replaces app, setup and app_tree except env/user/temp, starts Zygote again; log .zygote/logs/revert.log).

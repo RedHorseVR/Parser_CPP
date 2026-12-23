@@ -1,9 +1,0 @@
-{
-  "name": "dir",
-  "command": "dir",
-  "console": true,
-  "keep_open": true,
-  "input": "none",
-  "optional": false,
-  "mcp": true
-}

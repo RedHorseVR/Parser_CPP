@@ -1,6 +1,6 @@
 {
   "theme": "dark",
-  "outer_color": "#326f20",
+  "outer_color": "#1d6f68",
   "name": "Parser_Cpp",
   "license": {
     "developer": "Luis R. Lopez",
@@ -42,5 +42,7 @@
     "built_version": "PARSER_CPP_0.0.5",
     "target": "folder",
     "run_setup": false
-  }
+  },
+  "description": "Combine - the second pass of --combine: runs of linear rows become inline boxes. It runs on the finished rows, after the parser has mapped everything, just before they are written to disk; the check then reads the written file back, so a block the export cannot read back to the same code fails loudl\u2026 The source has 21 .py files, 1 .clang-format file.",
+  "description_auto": true
 }
