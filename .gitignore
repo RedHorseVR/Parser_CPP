@@ -43,7 +43,9 @@ __pycache__/
 # From the installed Zygote, the same in every project: Setup and the core update make it again on each computer.
 /.zygote/core/
 /.zygote/core_zips/
-/.zygote/chatbots/chatbot_*
+/.zygote/chatbots/
+/.zygote/commands/
+/app_tree/notes/PROJECT_HISTORY.json
 /.zygote/staged/
 /.zygote/zip/
 /.zygote/bin/
